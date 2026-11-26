@@ -31,11 +31,24 @@ const TROOPS_PER_TICK = 18;
 const MIN_STRUCT_DISTANCE = 8;
 const TRAIN_RANGE = 12;
 const DEFENSE_RADIUS = 8;
-const SAM_RADIUS = 10;
-const WARSHIP_RANGE = 6;
+const DEFENSE_BONUS = 5;
+const SAM_BASE_RADIUS = 12;
+const SAM_LEVEL_RADIUS = 4;
+const SAM_MAX_RADIUS = 24;
 const NUKE_COOLDOWN = 90;
+const SAM_COOLDOWN = 75;
 const NUKE_PRICE = { atom: 750000, hydrogen: 5000000 };
 const NUKE_BLAST = { atom: [3, 7], hydrogen: [8, 12] };
+const ALLIANCE_DURATION = 3000; // 5 Minuten bei 100 ms/Tick
+const TRAITOR_DURATION = 300; // 30 Sekunden
+const BETRAY_TILES = 15; // auf 96x48 skaliert (OpenFront: 100 Tile)
+const DIPLO_GOLD = 50000;
+const DIPLO_TROOPS = 5000;
+const WARSHIP_RANGE = 20;
+const WARSHIP_HP = 1000;
+const WARSHIP_DAMAGE = [200, 225, 250, 275, 300];
+const WARSHIP_FIRE_COOLDOWN = 20;
+const WARSHIP_REPAIR_RANGE = 15;
 
 export class Game {
   constructor(seed, spawn = 2) {
@@ -62,6 +75,10 @@ export class Game {
     this.trains = [];
     this.warships = [];
     this.nukes = [];
+    this.alliances = Array(OWNERS + 1).fill(0); // Ablauf-Tick, 0 = kein Bündnis
+    this.embargoes = Array(OWNERS + 1).fill(false); // aus Sicht von Spieler 1
+    this.traitorUntil = Array(OWNERS + 1).fill(0);
+    this.betrayals = Array(OWNERS + 1).fill(0);
     this.log(`Spawn: ${this.nations[1]?.flag} ${this.nations[1]?.name}. Grenzen ausbreiten!`);
     return this;
   }
@@ -69,6 +86,25 @@ export class Game {
   nationLabel(owner) {
     const n = this.nations?.[owner];
     return n ? `${n.flag} ${n.name}` : "Neutral";
+  }
+
+  isAlly(a, b) {
+    if (a === b) return true;
+    if (a !== 1 && b !== 1) return false;
+    return this.alliances[a === 1 ? b : a] > this.tickCount;
+  }
+
+  tradeBlocked(a, b) {
+    if (a === b || (a !== 1 && b !== 1)) return false;
+    return !!this.embargoes[a === 1 ? b : a];
+  }
+
+  allianceRemaining(owner) {
+    return Math.max(0, (this.alliances[owner] || 0) - this.tickCount);
+  }
+
+  isTraitor(owner) {
+    return (this.traitorUntil[owner] || 0) > this.tickCount;
   }
 
   neighbors(i) {
@@ -177,6 +213,124 @@ export class Game {
     return false;
   }
 
+  // --- Diplomatie -------------------------------------------------------------
+
+  setTraitor(owner) {
+    this.traitorUntil[owner] = this.tickCount + TRAITOR_DURATION;
+    for (let o = 1; o <= OWNERS; o++) {
+      if (o === owner || !this.isAlly(owner, o)) continue;
+      if (owner === 1 || o === 1) this.alliances[owner === 1 ? o : owner] = 0;
+    }
+    this.log(`${this.nationLabel(owner)} ist Verräter (30 s, -50 % Verteidigung, -20 % Angriffstempo).`);
+  }
+
+  breakAlliance(breaker, other) {
+    if (!this.isAlly(breaker, other)) {
+      if (breaker === 1) this.log("Es besteht kein Bündnis, das gebrochen werden kann.");
+      return;
+    }
+    this.alliances[breaker === 1 ? other : breaker] = 0;
+    // Wer einen Verräter angreift, wird selbst nicht zum Verräter.
+    if (!this.isTraitor(other)) this.setTraitor(breaker);
+    this.embargoes[breaker === 1 ? other : breaker] = true;
+    this.betrayals[breaker]++;
+    if (breaker === 1 || other === 1) this.log(`${this.nationLabel(breaker)} hat das Bündnis mit ${this.nationLabel(other)} gebrochen.`);
+  }
+
+  diplomacy(action, owner, amount) {
+    if (this.over || owner < 2 || owner > OWNERS) return;
+    switch (action) {
+      case "ally": {
+        if (this.isAlly(1, owner)) {
+          this.log("Ihr seid bereits verbündet.");
+          return;
+        }
+        const { c } = this.counts();
+        const mine = Math.max(1, c[1]);
+        const theirs = Math.max(1, c[owner]);
+        const chance = Math.min(0.9, 0.35 + 0.5 * (mine / (mine + theirs)));
+        if (this.rand() < chance) {
+          this.alliances[owner] = this.tickCount + ALLIANCE_DURATION;
+          this.embargoes[owner] = false;
+          this.log(`Bündnis mit ${this.nationLabel(owner)} für 5 Minuten geschlossen.`);
+        } else {
+          this.log(`${this.nationLabel(owner)} lehnt das Bündnis ab.`);
+        }
+        return;
+      }
+      case "break":
+        this.breakAlliance(1, owner);
+        return;
+      case "embargo":
+        this.embargoes[owner] = true;
+        this.log(`Embargo gegen ${this.nationLabel(owner)} verhängt.`);
+        return;
+      case "trade":
+        this.embargoes[owner] = false;
+        this.log(`Handel mit ${this.nationLabel(owner)} wieder erlaubt.`);
+        return;
+      case "gold": {
+        const value = amount ?? DIPLO_GOLD;
+        if (this.gold[1] < value) {
+          this.log("Zu wenig Gold, um es zu senden.");
+          return;
+        }
+        if (!this.isAlly(1, owner)) {
+          this.log("Gold kann nur an Verbündete gesendet werden.");
+          return;
+        }
+        this.gold[1] -= value;
+        this.gold[owner] += value;
+        this.log(`${Math.floor(value).toLocaleString("de-DE")} Gold an ${this.nationLabel(owner)} gesendet.`);
+        return;
+      }
+      case "troops": {
+        const value = amount ?? DIPLO_TROOPS;
+        if (!this.isAlly(1, owner) || this.troops(1) < value + 10000) {
+          this.log("Truppen können nur an Verbündete gesendet werden.");
+          return;
+        }
+        this.takeTroops(1, value);
+        this.giveTroops(owner, value);
+        this.log(`${Math.floor(value).toLocaleString("de-DE")} Truppen an ${this.nationLabel(owner)} gesendet.`);
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  takeTroops(owner, amount) {
+    let left = amount;
+    const tiles = this.tiles
+      .map((t, i) => ({ t, i }))
+      .filter(({ t }) => t.land && t.owner === owner)
+      .sort((a, b) => b.t.troops - a.t.troops);
+    for (const { t } of tiles) {
+      const take = Math.min(Math.max(0, t.troops), left);
+      t.troops -= take;
+      left -= take;
+      if (left <= 0) break;
+    }
+    return amount - left;
+  }
+
+  giveTroops(owner, amount) {
+    let tile = -1;
+    let best = -1;
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i];
+      if (!t.land || t.owner !== owner) continue;
+      if (t.troops > best) {
+        best = t.troops;
+        tile = i;
+      }
+    }
+    if (tile >= 0) this.tiles[tile].troops += amount;
+  }
+
+  // --- Bau und Kampf ---------------------------------------------------------
+
   build(i, mode) {
     if (this.over) return;
 
@@ -196,7 +350,7 @@ export class Game {
         return;
       }
       this.gold[1] -= cost;
-      this.warships.push({ owner: 1, tile: i });
+      this.addWarship(i, 1);
       this.log("Kriegsschiff gestartet.");
       return;
     }
@@ -248,12 +402,17 @@ export class Game {
   defenseMultiplier(target) {
     const t = this.tiles[target];
     if (!t.owner) return 1;
+    let mult = 1;
     for (let i = 0; i < this.tiles.length; i++) {
       const p = this.tiles[i];
       if (p.owner !== t.owner || !this.isReady(p) || p.building !== BUILD.defense) continue;
-      if (this.manhattan(i, target) <= DEFENSE_RADIUS) return 5;
+      if (this.manhattan(i, target) <= DEFENSE_RADIUS) {
+        mult = DEFENSE_BONUS;
+        break;
+      }
     }
-    return 1;
+    if (this.isTraitor(t.owner)) mult *= 0.5;
+    return mult;
   }
 
   conquer(target, source, owner) {
@@ -261,6 +420,7 @@ export class Game {
     const s = this.tiles[source];
     if (!t?.land || !s?.land) return false;
     if (t.owner === owner || s.owner !== owner) return false;
+    if (this.isAlly(owner, t.owner)) return false;
     if (!this.neighbors(target).includes(source)) return false;
 
     const defense = (t.troops + TERRAIN[t.terrain].cost * 8) * this.defenseMultiplier(target);
@@ -284,6 +444,10 @@ export class Game {
       this.log("Das ist bereits dein Gebiet.");
       return;
     }
+    if (this.isAlly(1, t.owner)) {
+      this.log("Verbündete greift man nicht an – erst das Bündnis brechen.");
+      return;
+    }
     const sources = this.neighbors(i).filter((n) => this.tiles[n].owner === 1);
     if (!sources.length) {
       this.log("Nur direkt angrenzendes Land angreifbar.");
@@ -294,6 +458,21 @@ export class Game {
     if (!this.conquer(i, sources[0], 1)) {
       this.log(`Angriff gescheitert – ${Math.floor(this.tiles[sources[0]].troops).toLocaleString("de-DE")}/${Math.floor(defense).toLocaleString("de-DE")} Truppen.`);
     }
+  }
+
+  // --- Raketen ---------------------------------------------------------------
+
+  nukePoint(nuke) {
+    const a = nuke.from;
+    const b = nuke.to;
+    const dx = (b % this.w) - (a % this.w);
+    const dy = Math.floor(b / this.w) - Math.floor(a / this.w);
+    const p = Math.min(1, nuke.progress / nuke.steps);
+    const travelled = p * (Math.abs(dx) + Math.abs(dy));
+    return {
+      x: (a % this.w) + Math.sign(dx) * Math.min(Math.abs(dx), travelled),
+      y: Math.floor(a / this.w) + Math.sign(dy) * Math.max(0, travelled - Math.abs(dx)),
+    };
   }
 
   launchNuke(target, kind) {
@@ -312,6 +491,7 @@ export class Game {
       this.log(`Zu wenig Gold (${Math.floor(this.gold[1]).toLocaleString("de-DE")}/${price.toLocaleString("de-DE")}).`);
       return;
     }
+    silos.sort((a, b) => this.manhattan(a, target) - this.manhattan(b, target));
     const from = silos[0];
     this.gold[1] -= price;
     const silo = this.tiles[from];
@@ -322,25 +502,37 @@ export class Game {
   }
 
   interceptNuke(nuke) {
+    const targetOwner = this.tiles[nuke.to]?.owner || 0;
+    if (!targetOwner) return false; // nur Raketen, die auf besetztes Gebiet zielen
+    const p = this.nukePoint(nuke);
+    const candidates = [];
     for (let i = 0; i < this.tiles.length; i++) {
       const t = this.tiles[i];
       if (!this.isReady(t) || t.building !== BUILD.sam) continue;
       if (t.owner === nuke.owner || t.cooldown > this.tickCount) continue;
-      if (this.manhattan(i, nuke.to) > SAM_RADIUS) continue;
-      t.cooldown = this.tickCount + NUKE_COOLDOWN;
-      if (t.owner === 1 || nuke.owner === 1) this.log("SAM hat eine Rakete abgeschossen.");
-      return true;
+      if (t.owner !== targetOwner && !this.isAlly(t.owner, targetOwner)) continue;
+      const radius = Math.min(SAM_MAX_RADIUS, SAM_BASE_RADIUS + (t.level - 1) * SAM_LEVEL_RADIUS);
+      const d = Math.hypot((i % this.w) - p.x, Math.floor(i / this.w) - p.y);
+      if (d <= radius) candidates.push({ i, d, t });
     }
-    return false;
+    if (!candidates.length) return false;
+    // Höher levelte SAMs zuerst, bei Gleichstand die nächste.
+    candidates.sort((a, b) => b.t.level - a.t.level || a.d - b.d);
+    const { i } = candidates[0];
+    this.tiles[i].cooldown = this.tickCount + SAM_COOLDOWN;
+    if (this.tiles[i].owner === 1 || nuke.owner === 1) this.log("SAM hat eine Rakete abgeschossen.");
+    return true;
   }
 
   blastNuke(nuke) {
     const [inner, outer] = NUKE_BLAST[nuke.kind];
+    const destroyed = Array(OWNERS + 1).fill(0);
     for (let i = 0; i < this.tiles.length; i++) {
       const t = this.tiles[i];
       if (!t.land) continue;
       const d = this.manhattan(i, nuke.to);
       if (d <= inner) {
+        if (t.owner > 0) destroyed[t.owner]++;
         t.owner = 0;
         t.troops = 0;
         t.building = BUILD.none;
@@ -352,8 +544,16 @@ export class Game {
         t.troops = Math.floor(t.troops * 0.3);
       }
     }
+    this.warships = this.warships.filter((w) => this.manhattan(w.tile, nuke.to) > inner);
+    this.ships = this.ships.filter((s) => this.manhattan(s.from, nuke.to) > inner && this.manhattan(s.to, nuke.to) > inner);
+    for (let o = 1; o <= OWNERS; o++) {
+      if (o === nuke.owner || !this.isAlly(nuke.owner, o) || destroyed[o] < BETRAY_TILES) continue;
+      if (nuke.owner === 1 || o === 1) this.breakAlliance(nuke.owner, o);
+    }
     if (nuke.owner === 1) this.log("Einschlag bestätigt.");
   }
+
+  // --- Eisenbahn und Handel --------------------------------------------------
 
   railLinks() {
     const links = [];
@@ -379,11 +579,11 @@ export class Game {
       const t = this.tiles[i];
       if (t.land && this.isReady(t) && t.building === BUILD.port) ports.push(i);
     }
-    const rivals = ports.filter((p) => this.tiles[p].owner !== this.tiles[portIndex].owner);
+    const owner = this.tiles[portIndex].owner;
+    const rivals = ports.filter((p) => this.tiles[p].owner !== owner && !this.tradeBlocked(owner, this.tiles[p].owner));
     if (!rivals.length) return;
 
-    const source = this.tiles[portIndex];
-    const weight = (p) => this.tiles[p].level * (1 / (1 + this.manhattan(portIndex, p) / 20));
+    const weight = (p) => this.tiles[p].level * (this.isAlly(owner, this.tiles[p].owner) ? 3 : 1) * (1 / (1 + this.manhattan(portIndex, p) / 20));
     const total = rivals.reduce((n, p) => n + weight(p), 0);
     let roll = this.rand() * total;
     let target = rivals[rivals.length - 1];
@@ -396,7 +596,7 @@ export class Game {
     }
 
     const dist = this.manhattan(portIndex, target);
-    this.ships.push({ owner: source.owner, from: portIndex, to: target, progress: 0, steps: Math.max(20, dist * 3) });
+    this.ships.push({ owner, from: portIndex, to: target, progress: 0, steps: Math.max(20, dist * 3) });
   }
 
   spawnTrain(factoryIndex, links) {
@@ -432,6 +632,151 @@ export class Game {
     }
     if (ship.owner === 1) this.log(`Handelsschiff: +${Math.floor(reward).toLocaleString("de-DE")} Gold`);
   }
+
+  // --- Kriegsschiffe ---------------------------------------------------------
+
+  addWarship(i, owner) {
+    this.warships.push({
+      owner,
+      tile: i,
+      target: i,
+      patrol: i,
+      hp: WARSHIP_HP,
+      maxHp: WARSHIP_HP,
+      level: 0,
+      captureProgress: 0,
+      fireAt: this.tickCount,
+      retreat: false,
+    });
+  }
+
+  waterNeighbors(i) {
+    return this.neighbors(i).filter((n) => !this.tiles[n].land);
+  }
+
+  nearestPortWater(owner, from) {
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i];
+      if (!t.land || t.owner !== owner || !this.isReady(t) || t.building !== BUILD.port) continue;
+      for (const w of this.waterNeighbors(i)) {
+        const d = this.manhattan(w, from);
+        if (d < bestD) {
+          bestD = d;
+          best = w;
+        }
+      }
+    }
+    return best;
+  }
+
+  moveWarships() {
+    for (const w of this.warships) {
+      if (!w.retreat && w.tile === w.target) {
+        const around = this.waterNeighbors(w.tile);
+        if (around.length) w.target = around[Math.floor(this.rand() * around.length)];
+      }
+      let goal = w.retreat ? this.nearestPortWater(w.owner, w.tile) : w.target;
+      let speed = 1;
+      const chase = this.ships.find(
+        (s) => s.owner !== w.owner && !this.isAlly(s.owner, w.owner) && this.manhattan(s.from, w.tile) <= WARSHIP_RANGE
+      );
+      if (chase && !w.retreat) {
+        goal = chase.from;
+        speed = 2;
+      }
+      if (goal === undefined || goal < 0 || !this.tiles[goal] || this.tiles[goal].land) {
+        goal = this.waterNeighbors(w.tile)[0];
+      }
+      if (goal === undefined || goal < 0) continue;
+      for (let step = 0; step < speed; step++) {
+        if (w.tile === goal) break;
+        const options = this.waterNeighbors(w.tile);
+        if (!options.length) break;
+        options.sort((a, b) => this.manhattan(a, goal) - this.manhattan(b, goal));
+        if (this.manhattan(options[0], goal) >= this.manhattan(w.tile, goal)) break;
+        w.tile = options[0];
+      }
+    }
+  }
+
+  warshipFight() {
+    for (const w of this.warships) {
+      if (this.tickCount < w.fireAt) continue;
+      const enemies = this.warships.filter(
+        (e) => e !== w && e.owner !== w.owner && !this.isAlly(e.owner, w.owner) && this.manhattan(e.tile, w.tile) <= WARSHIP_RANGE
+      );
+      if (!enemies.length) continue;
+      enemies.sort((a, b) => this.manhattan(a.tile, w.tile) - this.manhattan(b.tile, w.tile));
+      const target = enemies[0];
+      const damage = WARSHIP_DAMAGE[Math.floor(this.rand() * WARSHIP_DAMAGE.length)] * (1 + 0.2 * w.level);
+      target.hp -= damage;
+      w.fireAt = this.tickCount + WARSHIP_FIRE_COOLDOWN;
+    }
+    for (const w of [...this.warships]) {
+      if (w.hp > 0) continue;
+      const killer = this.warships.find(
+        (e) => e !== w && e.owner !== w.owner && !this.isAlly(e.owner, w.owner) && this.manhattan(e.tile, w.tile) <= WARSHIP_RANGE
+      );
+      if (killer) killer.level = Math.min(3, killer.level + 1);
+      if (w.owner === 1) this.log("Eines deiner Kriegsschiffe wurde versenkt.");
+      else if (killer?.owner === 1) this.log("Feindliches Kriegsschiff versenkt – Veterancy gestiegen.");
+      this.warships.splice(this.warships.indexOf(w), 1);
+    }
+  }
+
+  captureShips() {
+    for (const ship of [...this.ships]) {
+      const captor = this.warships.find((w) => {
+        if (w.owner === ship.owner || this.isAlly(w.owner, ship.owner)) return false;
+        if (this.tiles[ship.to]?.owner === w.owner) return false; // kein Angriff auf den eigenen Hafen
+        return this.manhattan(w.tile, ship.from) <= 1;
+      });
+      if (!captor) continue;
+      const portsOwned = this.structureCounts(captor.owner).port;
+      const bonus = 1 + (2 * (portsOwned - 1)) / (portsOwned + 4);
+      const reward = (100000 + 100 * this.manhattan(ship.from, ship.to)) * bonus;
+      this.gold[captor.owner] += reward;
+      captor.captureProgress += 1 / 25;
+      if (captor.captureProgress >= 1) {
+        captor.captureProgress = 0;
+        captor.level = Math.min(3, captor.level + 1);
+      }
+      if (captor.owner === 1 || ship.owner === 1) this.log(`Handelsschiff gekapert: +${Math.floor(reward).toLocaleString("de-DE")} Gold`);
+      this.ships.splice(this.ships.indexOf(ship), 1);
+    }
+  }
+
+  repairWarships() {
+    const docked = new Map();
+    for (const w of this.warships) {
+      const ports = [];
+      for (let i = 0; i < this.tiles.length; i++) {
+        const t = this.tiles[i];
+        if (t.land && t.owner === w.owner && this.isReady(t) && t.building === BUILD.port && this.manhattan(i, w.tile) <= WARSHIP_REPAIR_RANGE) ports.push(i);
+      }
+      if (!ports.length) continue;
+      w.hp = Math.min(w.maxHp, w.hp + 1);
+      const port = ports.find((i) => this.manhattan(i, w.tile) <= 1);
+      if (port !== undefined) docked.set(port, [...(docked.get(port) || []), w]);
+      if (w.hp < w.maxHp * 0.5 && !w.retreat) {
+        w.retreat = true;
+        w.target = this.nearestPortWater(w.owner, w.tile);
+      }
+      if (w.retreat && w.hp >= w.maxHp * 0.95) {
+        w.retreat = false;
+        w.target = w.patrol;
+      }
+    }
+    for (const [port, ships] of docked) {
+      const level = this.tiles[port].level;
+      const share = (5 * level) / Math.min(ships.length, level);
+      for (const w of ships) w.hp = Math.min(w.maxHp, w.hp + share);
+    }
+  }
+
+  // --- Tick und Bots ---------------------------------------------------------
 
   tick() {
     if (this.over) return;
@@ -484,6 +829,11 @@ export class Game {
       if (this.rand() < 1 / ((factories + 10) * 20)) this.spawnTrain(i, links);
     }
 
+    this.moveWarships();
+    this.warshipFight();
+    this.captureShips();
+    this.repairWarships();
+
     for (const ship of this.ships) ship.progress++;
     for (const ship of [...this.ships]) {
       if (ship.progress >= ship.steps) {
@@ -496,13 +846,6 @@ export class Game {
       if (train.progress >= train.steps) {
         this.payTrain(train);
         this.trains.splice(this.trains.indexOf(train), 1);
-      }
-    }
-
-    for (const ship of [...this.ships]) {
-      if (this.warships.some((w) => w.owner !== ship.owner && this.manhattan(w.tile, ship.from) <= WARSHIP_RANGE)) {
-        this.ships.splice(this.ships.indexOf(ship), 1);
-        if (ship.owner === 1) this.log("Ein Handelsschiff wurde von einem Kriegsschiff gekapert.");
       }
     }
 
@@ -525,6 +868,15 @@ export class Game {
     }
     if (!owned.length) return;
 
+    const { c } = this.counts();
+    if (!this.isAlly(1, owner) && this.alliances[owner] <= this.tickCount && this.rand() < 0.004 && c[owner] <= c[1] * 1.6) {
+      this.alliances[owner] = this.tickCount + ALLIANCE_DURATION;
+      this.embargoes[owner] = false;
+      this.log(`${this.nationLabel(owner)} bietet ein Bündnis an.`);
+    } else if (this.isAlly(1, owner) && this.rand() < 0.003 && c[owner] > c[1] * 2) {
+      this.breakAlliance(owner, 1);
+    }
+
     if (this.gold[owner] > 130000 && this.rand() < 0.03) {
       const spot = owned[Math.floor(this.rand() * owned.length)];
       const t = this.tiles[spot];
@@ -543,11 +895,24 @@ export class Game {
       }
     }
 
+    if (this.gold[owner] > 600000 && this.rand() < 0.01) {
+      const port = owned.find((i) => this.isReady(this.tiles[i]) && this.tiles[i].building === BUILD.port && this.waterNeighbors(i).length);
+      if (port !== undefined) {
+        const water = this.waterNeighbors(port);
+        const target = water[Math.floor(this.rand() * water.length)];
+        const cost = Math.min(250000 * (this.warshipCount(owner) + 1), PRICE_CAP);
+        if (this.gold[owner] >= cost) {
+          this.gold[owner] -= cost;
+          this.addWarship(target, owner);
+        }
+      }
+    }
+
     if (this.rand() > 0.75) return;
     const border = [];
     for (const i of owned) {
       for (const n of this.neighbors(i)) {
-        if (this.tiles[n].land && this.tiles[n].owner !== owner) border.push([n, i]);
+        if (this.tiles[n].land && this.tiles[n].owner !== owner && !this.isAlly(owner, this.tiles[n].owner)) border.push([n, i]);
       }
     }
     if (!border.length) return;
@@ -565,12 +930,12 @@ export class Game {
   score(owner = 1) {
     const { c } = this.counts();
     const s = this.structureCounts(owner);
-    return c[owner] * 100 + (s.city + s.factory + s.port + s.defense + s.silo + s.sam) * 50 + Math.floor(this.gold[owner] / 1000);
+    return c[owner] * 100 + (s.city + s.factory + s.port + s.defense + s.silo + s.sam) * 50 + this.warshipCount(owner) * 25 + Math.floor(this.gold[owner] / 1000);
   }
 
   serialize() {
     return {
-      v: 3,
+      v: 4,
       seed: this.seed,
       spawn: this.spawn,
       w: this.w,
@@ -583,11 +948,15 @@ export class Game {
       nations: this.nations,
       warships: this.warships,
       nukes: this.nukes,
+      alliances: this.alliances,
+      embargoes: this.embargoes,
+      traitorUntil: this.traitorUntil,
+      betrayals: this.betrayals,
     };
   }
 
   load(data) {
-    if (!data || data.v !== 3 || data.w !== MAP_W || data.h !== MAP_H || !Array.isArray(data.tiles)) return false;
+    if (!data || data.v !== 4 || data.w !== MAP_W || data.h !== MAP_H || !Array.isArray(data.tiles)) return false;
     this.seed = data.seed >>> 0;
     this.spawn = data.spawn ?? 2;
     this.rand = mulberry32(this.seed ^ 0x9e3779b9);
@@ -611,6 +980,10 @@ export class Game {
     this.nations = data.nations || NATIONS.map((n, i) => (i === 0 ? null : n));
     this.warships = data.warships || [];
     this.nukes = data.nukes || [];
+    this.alliances = data.alliances || Array(OWNERS + 1).fill(0);
+    this.embargoes = data.embargoes || Array(OWNERS + 1).fill(false);
+    this.traitorUntil = data.traitorUntil || Array(OWNERS + 1).fill(0);
+    this.betrayals = data.betrayals || Array(OWNERS + 1).fill(0);
     this.over = null;
     this.logs = ["Spielstand geladen."];
     this.ships = [];

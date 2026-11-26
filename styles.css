@@ -68,6 +68,13 @@ kbd {
 }
 .credit { color: #647e99; font-size: 10px; margin: 14px 0 0; }
 
+.diplomacy { display: grid; gap: 6px; }
+.dip-row { display: grid; gap: 3px; font-size: 11px; }
+.dip-row > span:first-child { display: grid; color: var(--text); }
+.dip-row small { color: var(--warn); font-size: 10px; }
+.dip-actions { display: flex; flex-wrap: wrap; gap: 3px; }
+.dip-actions button { padding: 3px 5px; font-size: 10px; }
+
 .stage { position: relative; line-height: 0; }
 canvas {
   width: 100%; height: auto; display: block; background: #0e2a44;

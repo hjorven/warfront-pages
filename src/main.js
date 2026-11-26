@@ -1,4 +1,4 @@
-import { Game, BUILD, BUILD_NAMES, TICK_MS } from "./game.js";
+import { Game, BUILD, TICK_MS } from "./game.js";
 import { OWNER_COLORS, TERRAIN, MAP_W, MAP_H, OWNERS, NATIONS } from "./map.js";
 import { saveLocal, loadLocal, getScores, postScore, backendConfigured } from "./storage.js";
 
@@ -21,6 +21,15 @@ const MODES = [
   { mode: "warship", label: "Kriegsschiff" },
 ];
 const MODE_LABELS = Object.fromEntries(MODES.map((m) => [m.mode, m.label]));
+const DIPLO = [
+  { action: "ally", label: "Bündnis" },
+  { action: "break", label: "Verrat" },
+  { action: "embargo", label: "Embargo" },
+  { action: "trade", label: "Handel" },
+  { action: "gold", label: "+50k Gold" },
+  { action: "troops", label: "+5k Truppen" },
+  { action: "attack", label: "Angriff" },
+];
 const KEY_MODES = {
   "0": "attack", "1": "city", "2": "factory", "3": "port", "4": "defense",
   "5": "silo", "6": "sam", "7": "atom", "8": "hydrogen", "9": "warship",
@@ -51,6 +60,24 @@ function startGame(spawn) {
   updateUI();
 }
 
+function renderDiplomacy() {
+  const rows = [];
+  for (let o = 2; o <= OWNERS; o++) {
+    const ally = game.isAlly(1, o);
+    const bits = [];
+    if (ally) bits.push(`Bündnis ${Math.ceil(game.allianceRemaining(o) / 10)} s`);
+    if (game.embargoes[o]) bits.push("Embargo");
+    if (game.isTraitor(o)) bits.push("Verräter");
+    if (!bits.length) bits.push("neutral");
+    const btn = (action, label) => `<button data-dip="${action}" data-owner="${o}">${label}</button>`;
+    rows.push(
+      `<div class="dip-row"><span>${escapeHtml(game.nationLabel(o))}<small>${bits.join(" · ")}</small></span>` +
+      `<span class="dip-actions">${btn("ally", "Bündnis")}${btn("break", "Brechen")}${btn("gold", "+50k")}${btn("troops", "+5k")}</span></div>`
+    );
+  }
+  el("diplomacy").innerHTML = rows.join("");
+}
+
 function updateUI() {
   if (!game) return;
   const { c } = game.counts();
@@ -65,8 +92,10 @@ function updateUI() {
     `Truppen: <b>${fmt(troops)}</b> / ${fmt(cap)}`,
     `Felder: <b>${c[1]}</b>`,
     `Städte: <b>${s.city}</b>`,
+    `Kriegsschiffe: <b>${game.warshipCount(1)}</b>`,
+    game.isTraitor(1) ? "⚠ <b>Verräter</b>" : "",
     `Tick: <b>${game.tickCount}</b>`,
-  ].map((x) => `<span>${x}</span>`).join("");
+  ].filter(Boolean).map((x) => `<span>${x}</span>`).join("");
 
   el("price-city").textContent = `${fmt(game.priceFor(1, BUILD.city))} Gold`;
   el("price-factory").textContent = `${fmt(game.priceFor(1, BUILD.factory))} Gold`;
@@ -85,6 +114,7 @@ function updateUI() {
     .map((r) => `<li>${game.nationLabel(r.o)}: ${r.n} Felder</li>`)
     .join("");
 
+  renderDiplomacy();
   el("log").innerHTML = game.logs.map((m) => `<div>${escapeHtml(m)}</div>`).join("");
 }
 
@@ -173,14 +203,57 @@ function drawRoute(a, b, color, progress, shape) {
   const t = Math.min(1, progress);
   const x = p1.x + (p2.x - p1.x) * t;
   const y = p1.y + (p2.y - p1.y) * t;
-  ctx.fillStyle = shape === "ship" ? "#9df5ff" : shape === "nuke" ? "#ff5d5d" : "#ffd08a";
-  if (shape === "ship" || shape === "nuke") {
+  ctx.fillStyle = shape === "ship" ? "#9df5ff" : "#ffd08a";
+  if (shape === "ship") {
     ctx.beginPath();
-    ctx.arc(x, y, shape === "nuke" ? 3 : 2.5, 0, Math.PI * 2);
+    ctx.arc(x, y, 2.5, 0, Math.PI * 2);
     ctx.fill();
   } else {
     ctx.fillRect(x - 2, y - 2, 4, 4);
   }
+}
+
+function drawWarship(w) {
+  const p = point(w.tile);
+  ctx.fillStyle = OWNER_COLORS[w.owner];
+  ctx.strokeStyle = "#040c15";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y - 4);
+  ctx.lineTo(p.x + 4, p.y + 3);
+  ctx.lineTo(p.x - 4, p.y + 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  const ratio = Math.max(0, Math.min(1, w.hp / w.maxHp));
+  ctx.fillStyle = "#040c15";
+  ctx.fillRect(p.x - 5, p.y + 5, 10, 2);
+  ctx.fillStyle = ratio > 0.5 ? "#46e0b0" : "#ff5d5d";
+  ctx.fillRect(p.x - 5, p.y + 5, 10 * ratio, 2);
+  ctx.fillStyle = "#ffc14d"; // Veterancy-Streifen
+  for (let i = 0; i < w.level; i++) ctx.fillRect(p.x - 5 + i * 3, p.y - 6, 2, 1);
+}
+
+function drawAllianceLines() {
+  if (!game.capitals?.length) return;
+  const mine = game.capitals[game.ownerOfCapital.indexOf(1)];
+  if (mine === undefined) return;
+  ctx.setLineDash([4, 4]);
+  ctx.lineWidth = 1;
+  for (let o = 2; o <= OWNERS; o++) {
+    if (!game.isAlly(1, o)) continue;
+    const capital = game.capitals[game.ownerOfCapital.indexOf(o)];
+    if (capital === undefined) continue;
+    const a = point(mine);
+    const b = point(capital);
+    ctx.strokeStyle = OWNER_COLORS[o];
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
 }
 
 function drawNationLabels() {
@@ -192,7 +265,7 @@ function drawNationLabels() {
     const p = point(capital);
     const n = game.nations[o];
     if (!n) continue;
-    const text = `${n.flag} ${n.name}`;
+    const text = `${n.flag} ${n.name}${game.isTraitor(o) ? " ⚠" : ""}`;
     ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(0,0,0,.75)";
     ctx.strokeText(text, p.x, p.y - 8);
@@ -246,18 +319,16 @@ function draw() {
   }
   for (const ship of game.ships) drawRoute(ship.from, ship.to, "#9df5ff", ship.progress / ship.steps, "ship");
   for (const train of game.trains) drawRoute(train.from, train.to, "#ffd08a", train.progress / train.steps, "train");
-  for (const nuke of game.nukes) drawRoute(nuke.from, nuke.to, "#ff5d5d", nuke.progress / nuke.steps, "nuke");
-  for (const w of game.warships) {
-    const p = point(w.tile);
-    ctx.fillStyle = "#ffffff";
+  for (const nuke of game.nukes) {
+    const p = game.nukePoint(nuke);
+    ctx.fillStyle = "#ff5d5d";
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y - 4);
-    ctx.lineTo(p.x + 4, p.y + 3);
-    ctx.lineTo(p.x - 4, p.y + 3);
-    ctx.closePath();
+    ctx.arc((p.x + 0.5) * CELL, (p.y + 0.5) * CELL, 3, 0, Math.PI * 2);
     ctx.fill();
   }
+  for (const w of game.warships) drawWarship(w);
 
+  drawAllianceLines();
   drawNationLabels();
 
   if (hover >= 0 && game.tiles[hover]?.land) {
@@ -302,17 +373,27 @@ function setMode(next) {
   mode = next;
   for (const b of el("tools").querySelectorAll("button")) b.classList.toggle("active", b.dataset.mode === next);
   el("hint").textContent = next === "attack"
-    ? "Linksklick greift angrenzendes Land an; Rechtsklick öffnet das Baumenü."
+    ? "Linksklick greift angrenzendes Land an; Rechtsklick öffnet Bau- oder Diplomatiemenü."
     : `${MODE_LABELS[next]}: Ziel anklicken. Rechtsklick öffnet das Baumenü.`;
 }
 
-function buildRadial() {
-  radial.innerHTML = '<div class="radial-center">Bau</div>';
-  MODES.forEach((m, i) => {
+function buildRadial(cell) {
+  const owner = game?.tiles[cell]?.owner ?? 0;
+  const foreign = owner >= 2;
+  const items = foreign
+    ? DIPLO.map((d) => ({ ...d, kind: "diplo" }))
+    : MODES.map((m) => ({ ...m, kind: "mode" }));
+  radial.innerHTML = `<div class="radial-center">${foreign ? escapeHtml(game.nationLabel(owner).split(" ")[0]) : "Bau"}</div>`;
+  items.forEach((item, i) => {
     const btn = document.createElement("button");
-    btn.textContent = m.label;
-    btn.dataset.mode = m.mode;
-    const angle = (i / MODES.length) * Math.PI * 2 - Math.PI / 2;
+    btn.textContent = item.label;
+    if (item.kind === "diplo") {
+      btn.dataset.diplo = item.action;
+      btn.dataset.owner = String(owner);
+    } else {
+      btn.dataset.mode = item.mode;
+    }
+    const angle = (i / items.length) * Math.PI * 2 - Math.PI / 2;
     btn.style.left = `${110 + Math.cos(angle) * 82}px`;
     btn.style.top = `${110 + Math.sin(angle) * 82}px`;
     radial.appendChild(btn);
@@ -322,6 +403,7 @@ function buildRadial() {
 function showRadial(ev) {
   const stage = document.querySelector(".stage").getBoundingClientRect();
   radialCell = cellFromEvent(ev);
+  buildRadial(radialCell);
   radial.style.left = `${ev.clientX - stage.left - 110}px`;
   radial.style.top = `${ev.clientY - stage.top - 110}px`;
   radial.hidden = false;
@@ -336,9 +418,14 @@ canvas.addEventListener("contextmenu", (ev) => {
 });
 
 radial.addEventListener("click", (ev) => {
-  const btn = ev.target.closest("button[data-mode]");
+  const btn = ev.target.closest("button");
   if (!btn) return;
-  act(radialCell, btn.dataset.mode);
+  if (btn.dataset.diplo) {
+    game.diplomacy(btn.dataset.diplo, Number(btn.dataset.owner));
+    afterAction();
+  } else if (btn.dataset.mode) {
+    act(radialCell, btn.dataset.mode);
+  }
   radial.hidden = true;
 });
 
@@ -350,6 +437,13 @@ el("tools").addEventListener("click", (ev) => {
 window.addEventListener("keydown", (ev) => {
   const next = KEY_MODES[ev.key];
   if (next) setMode(next);
+});
+
+el("diplomacy").addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-dip]");
+  if (!btn || !game) return;
+  game.diplomacy(btn.dataset.dip, Number(btn.dataset.owner));
+  afterAction();
 });
 
 const grid = el("nation-grid");
@@ -397,7 +491,7 @@ setInterval(() => {
   if (game.tickCount % 2 === 0 || game.over) afterAction();
 }, TICK_MS);
 
-buildRadial();
+buildRadial(-1);
 el("backend-status").textContent = backendConfigured()
   ? "Backend: Supabase aktiv"
   : "Backend: lokal (Supabase leer)";
