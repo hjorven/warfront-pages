@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="WarFront.pages – einfaches 2D-Territorial-Strategiespiel im Browser" />
+  <title>WarFront.pages</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">WarFront<span>.pages</span></div>
+    <div class="stats" id="stats"></div>
+    <div class="top-actions">
+      <input id="player-name" maxlength="20" value="Commander" aria-label="Spielername" />
+      <button id="btn-new">Neues Spiel</button>
+      <button id="btn-save">Speichern</button>
+      <button id="btn-load">Laden</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="panel">
+      <h2>Befehle</h2>
+      <div class="tools" id="tools">
+        <button data-mode="attack" class="active">Angriff <small>Gegner angrenzend anklicken</small></button>
+        <button data-mode="city">Stadt <small>150 Gold · +Gold &amp; Truppenlimit</small></button>
+        <button data-mode="factory">Fabrik <small>220 Gold · +Truppen</small></button>
+        <button data-mode="port">Hafen <small>180 Gold · Küste nötig</small></button>
+      </div>
+      <p class="hint" id="hint">Klicke mit dem Angriffswerkzeug auf ein angrenzendes Feld. Mit den anderen Werkzeugen baust du auf eigenem Land.</p>
+      <h2>Regeln</h2>
+      <ul class="rules">
+        <li>Jedes Landfeld bringt Gold und Truppen.</li>
+        <li>Städte, Fabriken und Häfen boosten die Wirtschaft.</li>
+        <li>Häfen brauchen ein Wasserfeld als Nachbarn.</li>
+        <li>Wer alle Landfelder kontrolliert, gewinnt.</li>
+      </ul>
+    </aside>
+
+    <section class="stage">
+      <canvas id="map" width="960" height="608" aria-label="Spielkarte"></canvas>
+      <div class="overlay" id="overlay" hidden>
+        <div class="card">
+          <h2 id="overlay-title"></h2>
+          <p id="overlay-text"></p>
+          <button id="overlay-btn">Nochmal spielen</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <h2>Rangliste</h2>
+      <ol id="leaderboard"></ol>
+      <h2>Online-Highscores</h2>
+      <ol id="highscores"></ol>
+      <p class="backend" id="backend-status">Backend: wird geprüft …</p>
+    </aside>
+  </main>
+
+  <footer class="log" id="log"></footer>
+
+  <script src="config.js"></script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
