@@ -39,6 +39,9 @@ const NUKE_COOLDOWN = 90;
 const SAM_COOLDOWN = 75;
 const NUKE_PRICE = { atom: 750000, hydrogen: 5000000 };
 const NUKE_BLAST = { atom: [3, 7], hydrogen: [8, 12] };
+const FALLOUT_TICKS = { atom: 100, hydrogen: 300 };
+const FALLOUT_DAMAGE = 0.02; // 2 % Truppenverlust pro Tick im Fallout
+const TRAITOR_ATTACK = 0.8; // 20 % langsameres Angriffstempo
 const ALLIANCE_DURATION = 3000; // 5 Minuten bei 100 ms/Tick
 const TRAITOR_DURATION = 300; // 30 Sekunden
 const BETRAY_TILES = 15; // auf 96x48 skaliert (OpenFront: 100 Tile)
@@ -75,6 +78,7 @@ export class Game {
     this.trains = [];
     this.warships = [];
     this.nukes = [];
+    this.fallout = new Map(); // Tile-Index → Ablauf-Tick
     this.alliances = Array(OWNERS + 1).fill(0); // Ablauf-Tick, 0 = kein Bündnis
     this.embargoes = Array(OWNERS + 1).fill(false); // aus Sicht von Spieler 1
     this.traitorUntil = Array(OWNERS + 1).fill(0);
@@ -424,10 +428,11 @@ export class Game {
     if (!this.neighbors(target).includes(source)) return false;
 
     const defense = (t.troops + TERRAIN[t.terrain].cost * 8) * this.defenseMultiplier(target);
-    if (s.troops <= defense) return false;
+    const strength = s.troops * (this.isTraitor(owner) ? TRAITOR_ATTACK : 1);
+    if (strength <= defense) return false;
 
     s.troops -= defense;
-    const move = Math.max(1, Math.floor(s.troops * 0.5));
+    const move = Math.max(1, Math.floor((strength - defense) * 0.5));
     s.troops -= move;
     t.owner = owner;
     t.troops = move;
@@ -542,6 +547,11 @@ export class Game {
         t.ammo = 0;
       } else if (d <= outer) {
         t.troops = Math.floor(t.troops * 0.3);
+      }
+      if (d <= outer) {
+        const ticks = Math.max(20, Math.round((FALLOUT_TICKS[nuke.kind] || 100) * (1 - d / (outer + 1))));
+        const until = this.tickCount + ticks;
+        this.fallout.set(i, Math.max(this.fallout.get(i) || 0, until));
       }
     }
     this.warships = this.warships.filter((w) => this.manhattan(w.tile, nuke.to) > inner);
@@ -786,10 +796,13 @@ export class Game {
       this.gold[o] = (this.gold[o] || 0) + (o === 1 ? GOLD_PER_TICK : BOT_GOLD_PER_TICK);
     }
 
-    for (const t of this.tiles) {
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i];
       if (!t.land || t.owner === 0) continue;
-      t.troops = Math.min(TILE_TROOP_CAP, t.troops + TROOPS_PER_TICK * (t.building === BUILD.factory ? 2 : 1));
+      if ((this.fallout.get(i) || 0) > this.tickCount) t.troops *= 1 - FALLOUT_DAMAGE;
+      else t.troops = Math.min(TILE_TROOP_CAP, t.troops + TROOPS_PER_TICK * (t.building === BUILD.factory ? 2 : 1));
     }
+    for (const [i, until] of this.fallout) if (until <= this.tickCount) this.fallout.delete(i);
     for (let o = 1; o <= OWNERS; o++) {
       const cap = this.maxTroops(o);
       const owned = this.troops(o);
@@ -850,11 +863,13 @@ export class Game {
     }
 
     for (const nuke of this.nukes) nuke.progress++;
-    for (const nuke of [...this.nukes]) {
-      if (nuke.progress >= nuke.steps) {
-        if (!this.interceptNuke(nuke)) this.blastNuke(nuke);
-        this.nukes.splice(this.nukes.indexOf(nuke), 1);
-      }
+    // SAMs priorisieren Wasserstoffbomben vor Atombomben.
+    const arriving = this.nukes
+      .filter((nuke) => nuke.progress >= nuke.steps)
+      .sort((a, b) => (a.kind === "hydrogen" ? 0 : 1) - (b.kind === "hydrogen" ? 0 : 1));
+    for (const nuke of arriving) {
+      if (!this.interceptNuke(nuke)) this.blastNuke(nuke);
+      this.nukes.splice(this.nukes.indexOf(nuke), 1);
     }
 
     for (let o = 2; o <= OWNERS; o++) this.aiAct(o);
@@ -948,6 +963,7 @@ export class Game {
       nations: this.nations,
       warships: this.warships,
       nukes: this.nukes,
+      fallout: [...this.fallout.entries()],
       alliances: this.alliances,
       embargoes: this.embargoes,
       traitorUntil: this.traitorUntil,
@@ -980,6 +996,7 @@ export class Game {
     this.nations = data.nations || NATIONS.map((n, i) => (i === 0 ? null : n));
     this.warships = data.warships || [];
     this.nukes = data.nukes || [];
+    this.fallout = new Map(data.fallout || []);
     this.alliances = data.alliances || Array(OWNERS + 1).fill(0);
     this.embargoes = data.embargoes || Array(OWNERS + 1).fill(false);
     this.traitorUntil = data.traitorUntil || Array(OWNERS + 1).fill(0);

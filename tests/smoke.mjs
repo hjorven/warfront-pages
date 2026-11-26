@@ -55,6 +55,22 @@ if (far !== undefined) assert.equal(defenseGame.defenseMultiplier(far), 1);
 defenseGame.setTraitor(1);
 if (near !== undefined) assert.equal(defenseGame.defenseMultiplier(near), 2.5, "Verräter verliert 50 % Verteidigung");
 
+const tempoTest = (traitor) => {
+  const game = new Game(2024, 2);
+  const src = ownedTiles(game).find((i) => game.neighbors(i).some((n) => game.tiles[n].land));
+  const dst = game.neighbors(src).find((i) => game.tiles[i].land);
+  game.tiles[dst].owner = 2;
+  game.tiles[dst].troops = 0;
+  game.tiles[src].troops = 10000;
+  if (traitor) game.setTraitor(1);
+  const ok = game.conquer(dst, src, 1);
+  return { ok, moved: game.tiles[dst].troops };
+};
+const normalTempo = tempoTest(false);
+const traitorTempo = tempoTest(true);
+assert.ok(normalTempo.ok && traitorTempo.ok);
+assert.ok(traitorTempo.moved < normalTempo.moved, "Verräter greift 20 % langsamer an");
+
 // --- Kriegsschiffe: Preis, Bewegung, Kampf, Kaperung -------------------------
 const naval = new Game(777, 0);
 const nPort = coastal(naval);
@@ -140,6 +156,38 @@ const cooldownUntil = nukeGame.tiles[silo].cooldown;
 while (nukeGame.tickCount < cooldownUntil) nukeGame.tick();
 nukeGame.launchNuke(target, "atom");
 assert.equal(nukeGame.nukes.length, 1, "Silo ist nach 90 Ticks wieder bereit");
+
+// Fallout bleibt nach dem Einschlag liegen und stoppt Truppenwachstum.
+assert.ok(nukeGame.fallout.size > 0, "Einschlag erzeugt Fallout");
+const irradiated = [...nukeGame.fallout.keys()].find((i) => nukeGame.tiles[i].land);
+assert.ok(irradiated !== undefined);
+nukeGame.tiles[irradiated].owner = 1;
+nukeGame.tiles[irradiated].troops = 5000;
+const troopsBeforeFallout = nukeGame.tiles[irradiated].troops;
+nukeGame.tick();
+assert.ok(nukeGame.tiles[irradiated].troops < troopsBeforeFallout, "Fallout senkt Truppen statt sie wachsen zu lassen");
+
+// SAM priorisiert Wasserstoffbomben: die Atombombe im selben Tick trifft trotzdem.
+const prio = new Game(77, 2);
+const prioTarget = ownedTiles(prio, 2)[0];
+const prioSam = prio.tiles.findIndex(
+  (t, i) => t.land && t.owner === 2 && prio.manhattan(i, prioTarget) <= 8
+);
+const prioRing = prio.tiles.findIndex((t, i) => t.land && prio.manhattan(i, prioTarget) === 5);
+assert.ok(prioSam >= 0 && prioRing >= 0);
+prio.tiles[prioSam].building = BUILD.sam;
+prio.tiles[prioSam].level = 1;
+prio.tiles[prioSam].readyAt = 0;
+prio.tiles[prioRing].owner = 2;
+prio.tiles[prioRing].troops = 5000;
+const prioFrom = ownedTiles(prio)[0];
+prio.nukes = ["atom", "hydrogen"].map((kind) => ({
+  owner: 1, from: prioFrom, to: prioTarget, kind, progress: 10, steps: 10,
+}));
+prio.tick();
+assert.ok(prio.logs.includes("SAM hat eine Rakete abgeschossen."));
+assert.equal(prio.nukes.length, 0);
+assert.equal(prio.tiles[prioRing].owner, 2, "SAM fängt zuerst die H-Bombe ab, die Atom trifft das Gebiet nicht");
 
 // --- SAM schützt nur eigenes/verbündetes Gebiet ------------------------------
 const samGame = new Game(5, 2);

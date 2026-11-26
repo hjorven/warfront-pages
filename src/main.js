@@ -294,6 +294,12 @@ function draw() {
       ctx.fillRect(x, y, CELL, CELL);
       ctx.globalAlpha = 1;
     }
+    if ((game.fallout?.get(i) || 0) > game.tickCount) {
+      ctx.fillStyle = "#a8ff60";
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(x, y, CELL, CELL);
+      ctx.globalAlpha = 1;
+    }
     if (t.building) {
       drawBuilding(x, y, t);
       if (t.readyAt > game.tickCount) {

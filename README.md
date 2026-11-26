@@ -14,8 +14,8 @@ Ein **OpenFront.io-naher Nachbau** als statische GitHub-Pages-App: echte Weltkar
 - **Hafen**: nur an Küsten; Handelsschiffe zu anderen Spielern, Gold für beide Seiten, mehr bei großer Entfernung
 - **Fabrik**: Eisenbahnen zu nahen Städten/Häfen, Züge zahlen Gold bei Ankunft
 - **Verteidigungsposten**: 5× Verteidigungsbonus im Umkreis von 8 Feldern
-- **Raketensilo + Atombombe/Wasserstoffbombe**: 750k / 5M Gold, Munition pro Silo-Stufe, 90 Ticks Cooldown, Verwüstung im Einschlaggebiet
-- **SAM-Stellung**: fängt nur Raketen ab, die auf eigenes oder verbündetes Gebiet zielen, bevorzugt höher levelte Stellungen, 75 Ticks Cooldown, Radius wächst mit Level
+- **Raketensilo + Atombombe/Wasserstoffbombe**: 750k / 5M Gold, Munition pro Silo-Stufe, 90 Ticks Cooldown, Verwüstung im Einschlaggebiet und **Fallout**, der Truppenwachstum stoppt und Truppen weiter dezimiert (Atom 10 s, H-Bombe 30 s, grün markiert); H-Bombe mit deutlich größerem Radius
+- **SAM-Stellung**: fängt nur Raketen ab, die auf eigenes oder verbündetes Gebiet zielen, priorisiert **Wasserstoffbomben vor Atombomben** und höher levelte Stellungen, 75 Ticks Cooldown, Radius wächst mit Level
 - **Kriegsschiff**: 1000 HP, 250k → 500k → 750k → 1M Preis, bewegt sich 1–2 Felder/Tick, feuert alle 20 Ticks 200–300 Schaden, kapert Handelsschiffe (25 Kaperungen = 1 Veterancy-Level), wird bei Häfen repariert und zieht sich bei schweren Schäden selbst zurück
 - **Preisleitern wie OpenFront**: 125k → 250k → 500k → 1M (Hafen und Fabrik teilen sich eine Leiter)
 - Bauzeit, Mindestabstand, Truppenwachstum, Eroberung inkl. Gebäudeübernahme
@@ -41,7 +41,7 @@ npm test
 node tests/smoke.mjs
 ```
 
-Der Smoke-Test prüft Karte, Preisleitern, Bauzeit, Nationenwahl, Verteidigungs- und Verräterbonus, Schiffsbewegung/-kampf/-kaperung, Silo-Cooldown, SAM-Schutzregeln, Allianz, Embargo, Truppen-/Goldtransfers und Save/Load.
+Der Smoke-Test prüft Karte, Preisleitern, Bauzeit, Nationenwahl, Verteidigungs- und Verräterbonus (inkl. 20 % Angriffstempo), Schiffsbewegung/-kampf/-kaperung, Silo-Cooldown, Fallout, SAM-Schutz und -Priorisierung, Allianz, Embargo, Truppen-/Goldtransfers und Save/Load.
 
 ## GitHub Pages
 
@@ -86,7 +86,7 @@ Damit es auf GitHub Pages ohne Server läuft, sind einige Werte angepasst:
 - Karte 96×48 statt über 1000×1000; Gebäudeabstand 8 statt 15, Bahnreichweite 12 statt 100, Posten-/SAM-Radius 8/12–24 statt 30/70–150, Kriegsschiff-Reichweite 20 statt 130
 - Ticks laufen alle 100 ms; Gold 100/Tick Spieler, 50/Tick Bots
 - Angriffe sind Ein-Klick-Operationen ohne Attack-Ratio-Regler, Rückzug oder Naval-Transports; die komplexen v34-Kampfformeln sind auf Truppenvergleich + Terrain + Posten + Verräter reduziert
-- Kein Chat, keine Clans, keine MIRVs, kein Fallout, keine AFK-/Verbindungsregeln; Allianzen, Embargos, Verrat, Handel, Züge, Silos, SAMs und Kriegsschiffe sind nach den Wiki-Beschreibungen umgesetzt
+- Kein Chat, keine Clans, keine MIRVs, keine AFK-/Verbindungsregeln; Allianzen, Embargos, Verrat, Handel, Züge, Silos, SAMs, Fallout und Kriegsschiffe sind nach den Wiki-Beschreibungen umgesetzt
 - Kein echtes Multiplayer: Die 5 Gegner sind Bots; Supabase speichert nur Highscores
 
 ## Dateien
