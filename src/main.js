@@ -36,6 +36,9 @@ const KEY_MODES = {
 };
 
 let game = null;
+let preview = null;
+let previewSeed = 0;
+let hoverSpawn = -1;
 let mode = "attack";
 let hover = -1;
 let scorePosted = false;
@@ -49,8 +52,29 @@ function escapeHtml(s) {
   }[ch]));
 }
 
+function makePreview() {
+  previewSeed = Date.now() >>> 0;
+  preview = new Game(previewSeed, 2);
+}
+
+function showStart() {
+  makePreview();
+  game = null;
+  mode = "attack";
+  hover = -1;
+  hoverSpawn = -1;
+  radial.hidden = true;
+  el("start-screen").hidden = false;
+  el("overlay").hidden = true;
+  el("stats").innerHTML = "";
+  el("leaderboard").innerHTML = "";
+  el("diplomacy").innerHTML = "";
+  el("log").innerHTML = "";
+}
+
 function startGame(spawn) {
-  game = new Game(Date.now(), spawn);
+  game = new Game(previewSeed || (Date.now() >>> 0), spawn);
+  preview = null;
   mode = "attack";
   scorePosted = false;
   radial.hidden = true;
@@ -235,15 +259,15 @@ function drawWarship(w) {
   for (let i = 0; i < w.level; i++) ctx.fillRect(p.x - 5 + i * 3, p.y - 6, 2, 1);
 }
 
-function drawAllianceLines() {
-  if (!game.capitals?.length) return;
-  const mine = game.capitals[game.ownerOfCapital.indexOf(1)];
+function drawAllianceLines(view) {
+  if (!view.capitals?.length) return;
+  const mine = view.capitals[view.ownerOfCapital.indexOf(1)];
   if (mine === undefined) return;
   ctx.setLineDash([4, 4]);
   ctx.lineWidth = 1;
   for (let o = 2; o <= OWNERS; o++) {
-    if (!game.isAlly(1, o)) continue;
-    const capital = game.capitals[game.ownerOfCapital.indexOf(o)];
+    if (!view.isAlly(1, o)) continue;
+    const capital = view.capitals[view.ownerOfCapital.indexOf(o)];
     if (capital === undefined) continue;
     const a = point(mine);
     const b = point(capital);
@@ -256,16 +280,16 @@ function drawAllianceLines() {
   ctx.setLineDash([]);
 }
 
-function drawNationLabels() {
+function drawNationLabels(view) {
   ctx.textAlign = "center";
   ctx.font = "bold 10px system-ui, sans-serif";
   for (let o = 1; o <= OWNERS; o++) {
-    const capital = game.capitals[game.ownerOfCapital.indexOf(o)];
+    const capital = view.capitals[view.ownerOfCapital.indexOf(o)];
     if (capital === undefined) continue;
     const p = point(capital);
-    const n = game.nations[o];
+    const n = view.nations[o];
     if (!n) continue;
-    const text = `${n.flag} ${n.name}${game.isTraitor(o) ? " ⚠" : ""}`;
+    const text = `${n.flag} ${n.name}${view.isTraitor(o) ? " ⚠" : ""}`;
     ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(0,0,0,.75)";
     ctx.strokeText(text, p.x, p.y - 8);
@@ -275,14 +299,59 @@ function drawNationLabels() {
   ctx.textAlign = "start";
 }
 
+function spawnFromCell(i, view) {
+  if (i < 0 || !view?.capitals?.length) return -1;
+  const x = i % MAP_W;
+  const y = Math.floor(i / MAP_W);
+  let best = -1;
+  let bestD = Infinity;
+  for (let k = 0; k < view.capitals.length; k++) {
+    const tile = view.capitals[k];
+    const d = Math.hypot((tile % MAP_W) - x, Math.floor(tile / MAP_W) - y);
+    if (d < bestD) {
+      bestD = d;
+      best = k;
+    }
+  }
+  return best;
+}
+
+function drawSpawnMarkers(view) {
+  ctx.textAlign = "center";
+  view.capitals.forEach((tile, k) => {
+    const n = NATIONS[k];
+    if (!n) return;
+    const p = point(tile);
+    const active = hoverSpawn === k;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, active ? 11 : 8, 0, Math.PI * 2);
+    ctx.fillStyle = active ? "#ffffff" : "#09131fdd";
+    ctx.fill();
+    ctx.lineWidth = active ? 3 : 2;
+    ctx.strokeStyle = OWNER_COLORS[view.ownerOfCapital[k]] || "#4ea1ff";
+    ctx.stroke();
+    ctx.font = "13px system-ui, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(n.flag, p.x, p.y + 4);
+    ctx.font = "bold 9px system-ui, sans-serif";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(0,0,0,.8)";
+    ctx.strokeText(n.name, p.x, p.y - 14);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(n.name, p.x, p.y - 14);
+  });
+  ctx.textAlign = "start";
+}
+
 function draw() {
-  if (!game) {
+  const view = game || preview;
+  if (!view) {
     requestAnimationFrame(draw);
     return;
   }
 
-  for (let i = 0; i < game.tiles.length; i++) {
-    const t = game.tiles[i];
+  for (let i = 0; i < view.tiles.length; i++) {
+    const t = view.tiles[i];
     const x = (i % MAP_W) * CELL;
     const y = Math.floor(i / MAP_W) * CELL;
 
@@ -290,11 +359,11 @@ function draw() {
     ctx.fillRect(x, y, CELL, CELL);
     if (t.owner > 0) {
       ctx.fillStyle = OWNER_COLORS[t.owner];
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = game ? 0.55 : 0.28;
       ctx.fillRect(x, y, CELL, CELL);
       ctx.globalAlpha = 1;
     }
-    if ((game.fallout?.get(i) || 0) > game.tickCount) {
+    if ((view.fallout?.get(i) || 0) > view.tickCount) {
       ctx.fillStyle = "#a8ff60";
       ctx.globalAlpha = 0.28;
       ctx.fillRect(x, y, CELL, CELL);
@@ -302,14 +371,14 @@ function draw() {
     }
     if (t.building) {
       drawBuilding(x, y, t);
-      if (t.readyAt > game.tickCount) {
+      if (t.readyAt > view.tickCount) {
         ctx.strokeStyle = "#ffffff";
         ctx.globalAlpha = 0.8;
         ctx.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
         ctx.globalAlpha = 1;
       }
     }
-    if (game.neighbors(i).some((n) => game.tiles[n].land && game.tiles[n].owner !== t.owner)) {
+    if (view.neighbors(i).some((n) => view.tiles[n].land && view.tiles[n].owner !== t.owner)) {
       ctx.strokeStyle = "rgba(0,0,0,.45)";
       ctx.lineWidth = 1;
       ctx.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
@@ -317,27 +386,31 @@ function draw() {
   }
 
   const drawn = new Set();
-  for (const [a, b] of game.railLinks()) {
+  for (const [a, b] of view.railLinks()) {
     const key = a < b ? `${a}-${b}` : `${b}-${a}`;
     if (drawn.has(key)) continue;
     drawn.add(key);
-    drawRoute(a, b, OWNER_COLORS[game.tiles[a].owner], null, "train");
+    drawRoute(a, b, OWNER_COLORS[view.tiles[a].owner], null, "train");
   }
-  for (const ship of game.ships) drawRoute(ship.from, ship.to, "#9df5ff", ship.progress / ship.steps, "ship");
-  for (const train of game.trains) drawRoute(train.from, train.to, "#ffd08a", train.progress / train.steps, "train");
-  for (const nuke of game.nukes) {
-    const p = game.nukePoint(nuke);
+  for (const ship of view.ships) drawRoute(ship.from, ship.to, "#9df5ff", ship.progress / ship.steps, "ship");
+  for (const train of view.trains) drawRoute(train.from, train.to, "#ffd08a", train.progress / train.steps, "train");
+  for (const nuke of view.nukes) {
+    const p = view.nukePoint(nuke);
     ctx.fillStyle = "#ff5d5d";
     ctx.beginPath();
     ctx.arc((p.x + 0.5) * CELL, (p.y + 0.5) * CELL, 3, 0, Math.PI * 2);
     ctx.fill();
   }
-  for (const w of game.warships) drawWarship(w);
+  for (const w of view.warships) drawWarship(w);
 
-  drawAllianceLines();
-  drawNationLabels();
+  if (game) {
+    drawAllianceLines(view);
+    drawNationLabels(view);
+  } else {
+    drawSpawnMarkers(view);
+  }
 
-  if (hover >= 0 && game.tiles[hover]?.land) {
+  if (game && hover >= 0 && view.tiles[hover]?.land) {
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
     ctx.strokeRect((hover % MAP_W) * CELL + 1, Math.floor(hover / MAP_W) * CELL + 1, CELL - 2, CELL - 2);
@@ -415,9 +488,26 @@ function showRadial(ev) {
   radial.hidden = false;
 }
 
-canvas.addEventListener("mousemove", (ev) => { hover = cellFromEvent(ev); });
-canvas.addEventListener("mouseleave", () => { hover = -1; });
-canvas.addEventListener("click", (ev) => act(cellFromEvent(ev), mode));
+canvas.addEventListener("mousemove", (ev) => {
+  const i = cellFromEvent(ev);
+  if (!game && preview) {
+    hoverSpawn = spawnFromCell(i, preview);
+    hover = -1;
+  } else {
+    hover = i;
+    hoverSpawn = -1;
+  }
+});
+canvas.addEventListener("mouseleave", () => { hover = -1; hoverSpawn = -1; });
+canvas.addEventListener("click", (ev) => {
+  const i = cellFromEvent(ev);
+  if (!game && preview) {
+    const spawn = spawnFromCell(i, preview);
+    if (spawn >= 0) startGame(spawn);
+    return;
+  }
+  act(i, mode);
+});
 canvas.addEventListener("contextmenu", (ev) => {
   ev.preventDefault();
   if (game && !game.over) showRadial(ev);
@@ -460,10 +550,7 @@ NATIONS.forEach((n, i) => {
   grid.appendChild(btn);
 });
 
-el("btn-new").addEventListener("click", () => {
-  el("start-screen").hidden = false;
-  radial.hidden = true;
-});
+el("btn-new").addEventListener("click", showStart);
 
 el("btn-save").addEventListener("click", () => {
   if (!game) return;
@@ -474,8 +561,9 @@ el("btn-save").addEventListener("click", () => {
 
 el("btn-load").addEventListener("click", () => {
   const data = loadLocal();
-  if (!game) game = new Game(Date.now(), 2);
+  if (!game) game = new Game(previewSeed || (Date.now() >>> 0), 2);
   if (game.load(data)) {
+    preview = null;
     scorePosted = false;
     el("overlay").hidden = true;
     el("start-screen").hidden = true;
@@ -486,10 +574,7 @@ el("btn-load").addEventListener("click", () => {
   }
 });
 
-el("overlay-btn").addEventListener("click", () => {
-  el("start-screen").hidden = false;
-  el("overlay").hidden = true;
-});
+el("overlay-btn").addEventListener("click", showStart);
 
 setInterval(() => {
   if (!game || game.over) return;
@@ -497,7 +582,7 @@ setInterval(() => {
   if (game.tickCount % 2 === 0 || game.over) afterAction();
 }, TICK_MS);
 
-buildRadial(-1);
+showStart();
 el("backend-status").textContent = backendConfigured()
   ? "Backend: Supabase aktiv"
   : "Backend: lokal (Supabase leer)";

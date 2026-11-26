@@ -6,7 +6,7 @@ Ein **OpenFront.io-naher Nachbau** als statische GitHub-Pages-App: echte Weltkar
 
 ## Features
 
-- **Nationenwahl beim Start** (USA, Brasilien, Europa, Nigeria, China, Australien); der gewählte Spawn ist immer Spieler 1, die anderen 5 Nationen sind Bots. Labels und Bündnislinien erscheinen auf der Karte.
+- **Nationenwahl direkt auf der Karte** wie in OpenFront: Beim Laden und bei „Neues Spiel" erscheint eine Vorschau mit sechs markierten Startpunkten; anklicken genügt (alternativ die Buttons im Startbanner). Der gewählte Spawn ist immer Spieler 1, die anderen 5 Nationen sind Bots. Die Vorschau verwendet exakt denselben Seed wie das gestartete Spiel, d. h. die angezeigten Grenzen bleiben erhalten. Labels und Bündnislinien erscheinen auf der Karte.
 - **Echte 96×48-Weltkarte** mit Gebirge/Hügeln/Ebene/Grasland, abgeleitet aus `WarFrontIO/client/resources/maps/World.png`
 - **Diplomatie**: Bündnis anbieten (5 Minuten, Bots nehmen je nach Kräfteverhältnis an), Angriff auf Verbündete gesperrt, Handel bevorzugt, Kriegsschiffe kapern keine Verbündeten, Gold/Truppen an Verbündete senden. Bots können selbst Bündnisse anbieten oder verraten.
 - **Verrat & Embargo**: Bündnis brechen → 30 s Verräter-Debuff (50 % weniger Verteidigung, 20 % langsamere Angriffe) und automatisch Embargo; Handel bleibt blockiert, bis man erneut verbündet ist oder ihn manuell erlaubt. Wer einen Verräter angreift, wird selbst nicht zum Verräter. Wer mit einer Atombombe ≥15Tiles eigenen Verbündetengebiets zerstört, wird ebenfalls zum Verräter.
@@ -71,7 +71,7 @@ Der anon key ist öffentlich; die Tabelle hat Row Level Security mit Lese- und I
 
 | Aktion | Eingabe |
 | --- | --- |
-| Nation wählen | Startbildschirm beim Laden / „Neues Spiel“ |
+| Nation wählen | Linksklick auf einen markierten Startpunkt in der Karten-Vorschau (beim Laden / „Neues Spiel") oder Button im Startbanner |
 | Angreifen | Linksklick auf angrenzendes Feld (Angriffswerkzeug aktiv) |
 | Bauen / Waffe einsetzen | Rechtsklick auf eigenes Land/Wasser → Baumenü, oder Werkzeug wählen und anklicken |
 | Diplomatie | Rechtsklick auf fremdes Territorium → Bündnis, Verrat, Embargo, Handel, Gold, Truppen; alternativ das Panel links |

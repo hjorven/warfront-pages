@@ -41,6 +41,13 @@
     </aside>
 
     <section class="stage">
+      <div class="start-banner" id="start-screen">
+        <div class="start-copy">
+          <strong>WarFront.pages</strong>
+          <span>Klicke auf die Karte, um deinen Startpunkt zu wählen.</span>
+        </div>
+        <div class="nation-grid" id="nation-grid"></div>
+      </div>
       <canvas id="map" width="960" height="480" aria-label="Weltkarte"></canvas>
       <div class="radial" id="radial" hidden></div>
       <div class="overlay" id="overlay" hidden>
@@ -63,14 +70,6 @@
   </main>
 
   <footer class="log" id="log"></footer>
-
-  <div class="start-screen" id="start-screen">
-    <div class="start-card">
-      <h1>WarFront<span>.pages</span></h1>
-      <p>Wähle deine Nation und starte die Eroberung.</p>
-      <div class="nation-grid" id="nation-grid"></div>
-    </div>
-  </div>
 
   <script src="config.js"></script>
   <script type="module" src="src/main.js"></script>

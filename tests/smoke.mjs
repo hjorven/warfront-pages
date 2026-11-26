@@ -42,6 +42,13 @@ assert.equal(nationGame.ownerOfCapital[4], 1);
 assert.equal(nationGame.tiles[nationGame.capitals[4]].owner, 1);
 assert.ok(nationGame.nationLabel(1).includes(NATIONS[4].name));
 
+// Vorschau und Spiel mit gleichem Seed müssen dieselben Startpunkte zeigen.
+const previewSeed = 4242;
+const previewCheck = new Game(previewSeed, 2);
+const chosenCheck = new Game(previewSeed, 4);
+assert.deepEqual(chosenCheck.capitals, previewCheck.capitals, "Kartenklick wählt denselben Spawn wie die Vorschau");
+assert.deepEqual(chosenCheck.tiles.map((t) => t.terrain), previewCheck.tiles.map((t) => t.terrain));
+
 // --- Verteidigungsposten und Verräter-Debuff ---------------------------------
 const defenseGame = new Game(42, 2);
 const dSpot = ownedTiles(defenseGame)[0];
