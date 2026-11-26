@@ -1,20 +1,24 @@
 # WarFront.pages
 
-Ein **OpenFront.io-inspiriertes** 2D-Territorial-Strategiespiel für den Browser: echte Weltkarte, Grenzen ausbreiten, Gold verdienen und **Städte, Fabriken und Häfen** bauen. Reines statisches Frontend (HTML/CSS/ES-Module, Canvas) für GitHub Pages – Supabase ist optional und nur für Online-Highscores zuständig.
+Ein **OpenFront.io-naher Nachbau** als statische GitHub-Pages-App: echte Weltkarte, Nationenwahl, Grenzen ausbreiten, Gold verdienen und **Städte, Fabriken, Häfen, Verteidigungsposten, Raketensilos, SAMs und Kriegsschiffe** einsetzen. Kein Build-Step, kein Server – Supabase ist optional und nur für Online-Highscores zuständig.
 
 > Abstammung: `Territorial.io → WarFront.io (MIT) → OpenFront.io (AGPL) → TERRON`. Dieses Projekt ist kein Fork, sondern ein eigenständiger Nachbau der Mechaniken auf Basis der [OpenFront-Community-Wiki](https://openfront.wiki/Buildings/) und der MIT-lizenzierten WarFront-Weltkarte. Siehe [ATTRIBUTION.md](ATTRIBUTION.md).
 
 ## Features
 
+- **Nationenwahl beim Start**: USA, Brasilien, Europa, Nigeria, China, Australien – der gewählte Spawn wird immer Spieler 1, die anderen Nationen sind Bots. Namen erscheinen als Labels auf der Karte.
 - **Echte 96×48-Weltkarte** mit Gebirge/Hügeln/Ebene/Grasland, abgeleitet aus `WarFrontIO/client/resources/maps/World.png`
-- 6 Fraktionen (du + 5 Bots), kleine Startgebiete, Rest neutral
 - **Stadt**: +250.000 Truppenlimit pro Stufe; ausbaubar
 - **Hafen**: nur an Küsten; verschickt Handelsschiffe zu anderen Spielern. Beide Seiten verdienen Gold, mehr bei großer Entfernung
 - **Fabrik**: verbindet nahe Städte/Häfen/Fabriken mit Eisenbahnen und verschickt Züge, die Gold auszahlen
-- **Preisleitern** wie OpenFront: 125k → 250k → 500k → 1M (Hafen und Fabrik teilen sich eine Leiter)
+- **Verteidigungsposten**: fünffacher Verteidigungsbonus im Umkreis von 8 Feldern
+- **Raketensilo + Atombombe/Wasserstoffbombe**: 750k / 5M Gold, Munition pro Stufe, 90 Ticks Cooldown; Einschlag verwüstet Land
+- **SAM-Stellung**: fängt gegnerische Raketen im Umkreis von 10 Feldern ab (ebenfalls 90 Ticks Cooldown)
+- **Kriegsschiff**: startet ab eigenem Hafen auf Wasser, steigender Preis, kapert nahe Handelsschiffe
+- **Preisleitern wie OpenFront**: 125k → 250k → 500k → 1M (Hafen und Fabrik teilen sich eine Leiter)
 - Bauzeit, Mindestabstand zwischen Gebäuden, Truppenwachstum, Eroberung inkl. Gebäudeübernahme
-- Tastenkürzel `1`/`2`/`3`, Rechtsklick = Angriff, Rangliste, Sieg/Niederlage
-- Speichern/Laden via `localStorage`, optionale Highscores via Supabase
+- **Rechtsklick-Baumenü** (radial) für alle Gebäude und Waffen; Tastenkürzel `0`–`9`
+- Rangliste, Sieg/Niederlage, Speichern/Laden via `localStorage`, optionale Highscores via Supabase
 
 ## Lokal starten
 
@@ -34,6 +38,8 @@ npm test
 # oder direkt, falls npm nicht im PATH liegt:
 node tests/smoke.mjs
 ```
+
+Der Smoke-Test prüft Karte, Preisleitern, Bauzeit, Nationenwahl, Verteidigungsbonus, Kriegsschiff-Preise, Silo-Cooldown, SAM-Abfang und Save/Load.
 
 ## GitHub Pages
 
@@ -63,8 +69,10 @@ Der anon key ist öffentlich; die Tabelle hat Row Level Security mit Lese- und I
 
 | Aktion | Eingabe |
 | --- | --- |
-| Angreifen | Angriffswerkzeug + Linksklick auf angrenzendes Feld, oder Rechtsklick |
-| Stadt / Fabrik / Hafen | Werkzeug wählen (oder `1`/`2`/`3`) und eigenes Feld anklicken |
+| Nation wählen | Startbildschirm beim Laden / „Neues Spiel“ |
+| Angreifen | Linksklick auf angrenzendes Feld (Angriffswerkzeug aktiv) |
+| Bauen / Waffe einsetzen | Rechtsklick öffnet das radiale Menü, oder Werkzeug wählen und anklicken |
+| Schnellwahl | `0` Angriff · `1` Stadt · `2` Fabrik · `3` Hafen · `4` Posten · `5` Silo · `6` SAM · `7` Atom · `8` H-Bombe · `9` Kriegsschiff |
 | Ausbauen | Gleiches Gebäude erneut auf dem Feld platzieren |
 | Speichern / Laden | Buttons oben rechts |
 
@@ -72,22 +80,23 @@ Der anon key ist öffentlich; die Tabelle hat Row Level Security mit Lese- und I
 
 Damit es auf GitHub Pages ohne Server läuft, sind einige Werte angepasst:
 
-- Karte 96×48 statt über 1000×1000; Gebäudeabstand 8 statt 15, Bahnreichweite 12 statt 100
+- Karte 96×48 statt über 1000×1000; Gebäudeabstand 8 statt 15, Bahnreichweite 12 statt 100, Posten-/SAM-Radius 8/10 statt größerer Originalwerte
 - Ticks laufen alle 100 ms; Gold 100/Tick Spieler, 50/Tick Bots
-- Keine Allianzen, Embargos, Atomwaffen, SAMs oder Uglier-Modelle; Handel und Züge sind vereinfacht, aber nach den Wiki-Formeln implementiert
+- Silos, SAMs und Kriegsschiffe sind nach den Wiki-Beschreibungen vereinfacht (keine echten Flugbahnen, kein Schiffs-KI-Verhalten über das Kapern hinaus)
+- Keine Allianzen, Embargos oder diplomatischen Nachrichten; Handel und Züge sind nach den Wiki-Formeln implementiert
 - Kein echtes Multiplayer: Die 5 Gegner sind Bots; Supabase speichert nur Highscores
 
 ## Dateien
 
 | Pfad | Zweck |
 | --- | --- |
-| `index.html`, `styles.css` | UI |
+| `index.html`, `styles.css` | UI inkl. Nationenwahl und radialem Baumenü |
 | `config.js` | Supabase-Zugangsdaten (öffentlicher anon key) |
 | `src/world-map.js` | Weltkarten-Terrainraster (aus WarFront.io, MIT) |
-| `src/map.js` | Kartenaufbau, Starts, Terrainkosten |
-| `src/game.js` | Regeln, Preise, Handel, Züge, Bots, Save/Load |
+| `src/map.js` | Kartenaufbau, Nationen, Starts, Terrainkosten |
+| `src/game.js` | Regeln, Preise, Handel, Züge, Waffen, Bots, Save/Load |
 | `src/storage.js` | LocalStorage + Supabase REST |
-| `src/main.js` | Canvas-Rendering und Events |
+| `src/main.js` | Canvas-Rendering, Labels und Events |
 | `supabase/schema.sql` | Highscore-Tabelle |
 | `ATTRIBUTION.md` | Quellen und Lizenzen |
 | `.github/workflows/deploy-pages.yml` | Pages-Deployment |

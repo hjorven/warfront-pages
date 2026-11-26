@@ -21,28 +21,25 @@
 
   <main>
     <aside class="panel">
-      <h2>Befehle</h2>
+      <h2>Schnellwahl</h2>
       <div class="tools" id="tools">
-        <button data-mode="attack" class="active">Angriff <small>Rechtsklick oder Werkzeug wählen</small></button>
+        <button data-mode="attack" class="active">Angriff <small>Linksklick</small></button>
         <button data-mode="city">Stadt <small id="price-city"></small> <kbd>1</kbd></button>
         <button data-mode="factory">Fabrik <small id="price-factory"></small> <kbd>2</kbd></button>
         <button data-mode="port">Hafen <small id="price-port"></small> <kbd>3</kbd></button>
+        <button data-mode="defense">Posten <small id="price-defense"></small> <kbd>4</kbd></button>
+        <button data-mode="silo">Silo <small id="price-silo"></small> <kbd>5</kbd></button>
+        <button data-mode="sam">SAM <small id="price-sam"></small> <kbd>6</kbd></button>
+        <button data-mode="atom">Atombombe <small id="price-atom"></small> <kbd>7</kbd></button>
+        <button data-mode="hydrogen">H-Bombe <small id="price-hydrogen"></small> <kbd>8</kbd></button>
+        <button data-mode="warship">Kriegsschiff <small id="price-warship"></small> <kbd>9</kbd></button>
       </div>
-      <p class="hint" id="hint">Gegner angrenzend anklicken. Gebäude auf eigenem Land platzieren (Hafen nur an der Küste).</p>
-
-      <h2>Wirtschaft</h2>
-      <ul class="rules">
-        <li><b>Stadt:</b> +250.000 Truppenlimit pro Stufe.</li>
-        <li><b>Hafen:</b> Handelsschiffe zu anderen Spielern – Gold für beide, mehr bei großer Entfernung.</li>
-        <li><b>Fabrik:</b> Züge zu Städten/Häfen, Gold bei Ankunft.</li>
-        <li>Gebäude brauchen Abstand und brauchen Zeit zum Bauen.</li>
-        <li>Gleiches Gebäude erneut platzieren = Ausbau.</li>
-      </ul>
-      <p class="credit">Karte: WarFront.io (MIT) · Mechaniken: OpenFront-Wiki (CC BY-SA 4.0)</p>
+      <p class="hint" id="hint">Linksklick greift angrenzendes Land an. Rechtsklick öffnet das Baumenü.</p>
     </aside>
 
     <section class="stage">
       <canvas id="map" width="960" height="480" aria-label="Weltkarte"></canvas>
+      <div class="radial" id="radial" hidden></div>
       <div class="overlay" id="overlay" hidden>
         <div class="card">
           <h2 id="overlay-title"></h2>
@@ -58,10 +55,19 @@
       <h2>Online-Highscores</h2>
       <ol id="highscores"></ol>
       <p class="backend" id="backend-status">Backend: wird geprüft …</p>
+      <p class="credit">Karte: WarFront.io (MIT) · Mechaniken: OpenFront-Wiki (CC BY-SA 4.0)</p>
     </aside>
   </main>
 
   <footer class="log" id="log"></footer>
+
+  <div class="start-screen" id="start-screen">
+    <div class="start-card">
+      <h1>WarFront<span>.pages</span></h1>
+      <p>Wähle deine Nation und starte die Eroberung.</p>
+      <div class="nation-grid" id="nation-grid"></div>
+    </div>
+  </div>
 
   <script src="config.js"></script>
   <script type="module" src="src/main.js"></script>

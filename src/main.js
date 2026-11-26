@@ -1,17 +1,36 @@
 import { Game, BUILD, BUILD_NAMES, TICK_MS } from "./game.js";
-import { OWNER_COLORS, TERRAIN, MAP_W, MAP_H, OWNERS } from "./map.js";
+import { OWNER_COLORS, TERRAIN, MAP_W, MAP_H, OWNERS, NATIONS } from "./map.js";
 import { saveLocal, loadLocal, getScores, postScore, backendConfigured } from "./storage.js";
 
 const canvas = document.getElementById("map");
 const ctx = canvas.getContext("2d");
 const CELL = canvas.width / MAP_W;
 const el = (id) => document.getElementById(id);
-const LABELS = ["Neutral", "Du", "Rot", "Gold", "Violett", "Grün", "Pink"];
+const radial = el("radial");
 
-let game = new Game();
+const MODES = [
+  { mode: "attack", label: "Angriff" },
+  { mode: "city", label: "Stadt" },
+  { mode: "factory", label: "Fabrik" },
+  { mode: "port", label: "Hafen" },
+  { mode: "defense", label: "Posten" },
+  { mode: "silo", label: "Silo" },
+  { mode: "sam", label: "SAM" },
+  { mode: "atom", label: "Atom" },
+  { mode: "hydrogen", label: "H-Bombe" },
+  { mode: "warship", label: "Kriegsschiff" },
+];
+const MODE_LABELS = Object.fromEntries(MODES.map((m) => [m.mode, m.label]));
+const KEY_MODES = {
+  "0": "attack", "1": "city", "2": "factory", "3": "port", "4": "defense",
+  "5": "silo", "6": "sam", "7": "atom", "8": "hydrogen", "9": "warship",
+};
+
+let game = null;
 let mode = "attack";
 let hover = -1;
 let scorePosted = false;
+let radialCell = -1;
 
 const fmt = (n) => Math.floor(n).toLocaleString("de-DE");
 
@@ -21,31 +40,49 @@ function escapeHtml(s) {
   }[ch]));
 }
 
+function startGame(spawn) {
+  game = new Game(Date.now(), spawn);
+  mode = "attack";
+  scorePosted = false;
+  radial.hidden = true;
+  el("start-screen").hidden = true;
+  el("overlay").hidden = true;
+  for (const b of el("tools").querySelectorAll("button")) b.classList.toggle("active", b.dataset.mode === "attack");
+  updateUI();
+}
+
 function updateUI() {
+  if (!game) return;
   const { c } = game.counts();
   const s = game.structureCounts(1);
   const troops = game.troops(1);
   const cap = game.maxTroops(1);
+  const nation = game.nations[1];
 
   el("stats").innerHTML = [
+    `${nation?.flag || ""} <b>${nation?.name || "Spieler"}</b>`,
     `Gold: <b>${fmt(game.gold[1])}</b>`,
     `Truppen: <b>${fmt(troops)}</b> / ${fmt(cap)}`,
-    `Städte: <b>${s.city}</b>`,
-    `Häfen: <b>${s.port}</b>`,
-    `Fabriken: <b>${s.factory}</b>`,
     `Felder: <b>${c[1]}</b>`,
+    `Städte: <b>${s.city}</b>`,
     `Tick: <b>${game.tickCount}</b>`,
   ].map((x) => `<span>${x}</span>`).join("");
 
   el("price-city").textContent = `${fmt(game.priceFor(1, BUILD.city))} Gold`;
   el("price-factory").textContent = `${fmt(game.priceFor(1, BUILD.factory))} Gold`;
   el("price-port").textContent = `${fmt(game.priceFor(1, BUILD.port))} Gold`;
+  el("price-defense").textContent = `${fmt(game.priceFor(1, BUILD.defense))} Gold`;
+  el("price-silo").textContent = `${fmt(game.priceFor(1, BUILD.silo))} Gold`;
+  el("price-sam").textContent = `${fmt(game.priceFor(1, BUILD.sam))} Gold`;
+  el("price-atom").textContent = "750.000 Gold + Silo";
+  el("price-hydrogen").textContent = "5.000.000 Gold + Silo";
+  el("price-warship").textContent = `${fmt(Math.min(250000 * (game.warshipCount(1) + 1), 1000000))} Gold`;
 
   const rows = [];
   for (let o = 1; o <= OWNERS; o++) rows.push({ o, n: c[o] });
   rows.sort((a, b) => b.n - a.n);
   el("leaderboard").innerHTML = rows
-    .map((r) => `<li>${LABELS[r.o]}: ${r.n} Felder</li>`)
+    .map((r) => `<li>${game.nationLabel(r.o)}: ${r.n} Felder</li>`)
     .join("");
 
   el("log").innerHTML = game.logs.map((m) => `<div>${escapeHtml(m)}</div>`).join("");
@@ -64,25 +101,50 @@ async function refreshScores() {
 function drawBuilding(x, y, t) {
   const cx = x + CELL / 2;
   const cy = y + CELL / 2;
-  if (t.building === BUILD.city) {
-    ctx.fillStyle = "#f4f8ff";
-    ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
-    ctx.fillStyle = "#1a2c40";
-    ctx.fillRect(x + 3, y + 3, 2, 2);
-  } else if (t.building === BUILD.factory) {
-    ctx.fillStyle = "#ff8c42";
-    ctx.fillRect(x + 1, y + 4, CELL - 2, CELL - 5);
-    ctx.fillRect(x + 2, y + 1, 2, 4);
-    ctx.fillStyle = "#1a2c40";
-    ctx.fillRect(x + 5, y + 6, 2, 2);
-  } else if (t.building === BUILD.port) {
-    ctx.fillStyle = "#46e0b0";
-    ctx.beginPath();
-    ctx.moveTo(cx, y + 1);
-    ctx.lineTo(x + CELL - 1, y + CELL - 2);
-    ctx.lineTo(x + 1, y + CELL - 2);
-    ctx.closePath();
-    ctx.fill();
+  switch (t.building) {
+    case BUILD.city:
+      ctx.fillStyle = "#f4f8ff";
+      ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
+      ctx.fillStyle = "#1a2c40";
+      ctx.fillRect(x + 3, y + 3, 2, 2);
+      break;
+    case BUILD.factory:
+      ctx.fillStyle = "#ff8c42";
+      ctx.fillRect(x + 1, y + 4, CELL - 2, CELL - 5);
+      ctx.fillRect(x + 2, y + 1, 2, 4);
+      ctx.fillStyle = "#1a2c40";
+      ctx.fillRect(x + 5, y + 6, 2, 2);
+      break;
+    case BUILD.port:
+      ctx.fillStyle = "#46e0b0";
+      ctx.beginPath();
+      ctx.moveTo(cx, y + 1);
+      ctx.lineTo(x + CELL - 1, y + CELL - 2);
+      ctx.lineTo(x + 1, y + CELL - 2);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case BUILD.defense:
+      ctx.fillStyle = "#d8e6f5";
+      ctx.fillRect(x + 2, y + 3, CELL - 4, CELL - 5);
+      ctx.fillStyle = "#27405b";
+      ctx.fillRect(x + 4, y + 1, 2, 3);
+      break;
+    case BUILD.silo:
+      ctx.fillStyle = "#ff5d5d";
+      ctx.fillRect(x + 3, y + 1, 4, CELL - 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x + 4, y + 1, 2, 2);
+      break;
+    case BUILD.sam:
+      ctx.fillStyle = "#b46bff";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(cx - 1, y + 1, 2, 3);
+      break;
+    default:
+      break;
   }
   if (t.level > 1) {
     ctx.fillStyle = "#ffffff";
@@ -111,17 +173,41 @@ function drawRoute(a, b, color, progress, shape) {
   const t = Math.min(1, progress);
   const x = p1.x + (p2.x - p1.x) * t;
   const y = p1.y + (p2.y - p1.y) * t;
-  ctx.fillStyle = shape === "ship" ? "#9df5ff" : "#ffd08a";
-  if (shape === "ship") {
+  ctx.fillStyle = shape === "ship" ? "#9df5ff" : shape === "nuke" ? "#ff5d5d" : "#ffd08a";
+  if (shape === "ship" || shape === "nuke") {
     ctx.beginPath();
-    ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+    ctx.arc(x, y, shape === "nuke" ? 3 : 2.5, 0, Math.PI * 2);
     ctx.fill();
   } else {
     ctx.fillRect(x - 2, y - 2, 4, 4);
   }
 }
 
+function drawNationLabels() {
+  ctx.textAlign = "center";
+  ctx.font = "bold 10px system-ui, sans-serif";
+  for (let o = 1; o <= OWNERS; o++) {
+    const capital = game.capitals[game.ownerOfCapital.indexOf(o)];
+    if (capital === undefined) continue;
+    const p = point(capital);
+    const n = game.nations[o];
+    if (!n) continue;
+    const text = `${n.flag} ${n.name}`;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(0,0,0,.75)";
+    ctx.strokeText(text, p.x, p.y - 8);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(text, p.x, p.y - 8);
+  }
+  ctx.textAlign = "start";
+}
+
 function draw() {
+  if (!game) {
+    requestAnimationFrame(draw);
+    return;
+  }
+
   for (let i = 0; i < game.tiles.length; i++) {
     const t = game.tiles[i];
     const x = (i % MAP_W) * CELL;
@@ -135,7 +221,6 @@ function draw() {
       ctx.fillRect(x, y, CELL, CELL);
       ctx.globalAlpha = 1;
     }
-
     if (t.building) {
       drawBuilding(x, y, t);
       if (t.readyAt > game.tickCount) {
@@ -145,7 +230,6 @@ function draw() {
         ctx.globalAlpha = 1;
       }
     }
-
     if (game.neighbors(i).some((n) => game.tiles[n].land && game.tiles[n].owner !== t.owner)) {
       ctx.strokeStyle = "rgba(0,0,0,.45)";
       ctx.lineWidth = 1;
@@ -160,12 +244,21 @@ function draw() {
     drawn.add(key);
     drawRoute(a, b, OWNER_COLORS[game.tiles[a].owner], null, "train");
   }
-  for (const ship of game.ships) {
-    drawRoute(ship.from, ship.to, "#9df5ff", ship.progress / ship.steps, "ship");
+  for (const ship of game.ships) drawRoute(ship.from, ship.to, "#9df5ff", ship.progress / ship.steps, "ship");
+  for (const train of game.trains) drawRoute(train.from, train.to, "#ffd08a", train.progress / train.steps, "train");
+  for (const nuke of game.nukes) drawRoute(nuke.from, nuke.to, "#ff5d5d", nuke.progress / nuke.steps, "nuke");
+  for (const w of game.warships) {
+    const p = point(w.tile);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 4);
+    ctx.lineTo(p.x + 4, p.y + 3);
+    ctx.lineTo(p.x - 4, p.y + 3);
+    ctx.closePath();
+    ctx.fill();
   }
-  for (const train of game.trains) {
-    drawRoute(train.from, train.to, "#ffd08a", train.progress / train.steps, "train");
-  }
+
+  drawNationLabels();
 
   if (hover >= 0 && game.tiles[hover]?.land) {
     ctx.strokeStyle = "#ffffff";
@@ -197,30 +290,56 @@ function afterAction() {
   el("overlay").hidden = false;
 }
 
+function act(i, action) {
+  if (!game || game.over || i < 0) return;
+  if (action === "attack") game.attack(i);
+  else if (action === "atom" || action === "hydrogen") game.launchNuke(i, action);
+  else game.build(i, action);
+  afterAction();
+}
+
 function setMode(next) {
   mode = next;
   for (const b of el("tools").querySelectorAll("button")) b.classList.toggle("active", b.dataset.mode === next);
   el("hint").textContent = next === "attack"
-    ? "Gegner angrenzend anklicken (oder Rechtsklick)."
-    : `${BUILD_NAMES[{ city: BUILD.city, factory: BUILD.factory, port: BUILD.port }[next]]} auf eigenem Land platzieren.`;
+    ? "Linksklick greift angrenzendes Land an; Rechtsklick öffnet das Baumenü."
+    : `${MODE_LABELS[next]}: Ziel anklicken. Rechtsklick öffnet das Baumenü.`;
+}
+
+function buildRadial() {
+  radial.innerHTML = '<div class="radial-center">Bau</div>';
+  MODES.forEach((m, i) => {
+    const btn = document.createElement("button");
+    btn.textContent = m.label;
+    btn.dataset.mode = m.mode;
+    const angle = (i / MODES.length) * Math.PI * 2 - Math.PI / 2;
+    btn.style.left = `${110 + Math.cos(angle) * 82}px`;
+    btn.style.top = `${110 + Math.sin(angle) * 82}px`;
+    radial.appendChild(btn);
+  });
+}
+
+function showRadial(ev) {
+  const stage = document.querySelector(".stage").getBoundingClientRect();
+  radialCell = cellFromEvent(ev);
+  radial.style.left = `${ev.clientX - stage.left - 110}px`;
+  radial.style.top = `${ev.clientY - stage.top - 110}px`;
+  radial.hidden = false;
 }
 
 canvas.addEventListener("mousemove", (ev) => { hover = cellFromEvent(ev); });
 canvas.addEventListener("mouseleave", () => { hover = -1; });
-canvas.addEventListener("click", (ev) => {
-  const i = cellFromEvent(ev);
-  if (i < 0 || game.over) return;
-  if (mode === "attack") game.attack(i);
-  else game.build(i, mode);
-  afterAction();
-});
+canvas.addEventListener("click", (ev) => act(cellFromEvent(ev), mode));
 canvas.addEventListener("contextmenu", (ev) => {
   ev.preventDefault();
-  const i = cellFromEvent(ev);
-  if (i >= 0 && !game.over) {
-    game.attack(i);
-    afterAction();
-  }
+  if (game && !game.over) showRadial(ev);
+});
+
+radial.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-mode]");
+  if (!btn) return;
+  act(radialCell, btn.dataset.mode);
+  radial.hidden = true;
 });
 
 el("tools").addEventListener("click", (ev) => {
@@ -229,18 +348,25 @@ el("tools").addEventListener("click", (ev) => {
 });
 
 window.addEventListener("keydown", (ev) => {
-  const key = { "1": "city", "2": "factory", "3": "port" }[ev.key];
-  if (key) setMode(key);
+  const next = KEY_MODES[ev.key];
+  if (next) setMode(next);
+});
+
+const grid = el("nation-grid");
+NATIONS.forEach((n, i) => {
+  const btn = document.createElement("button");
+  btn.innerHTML = `<strong>${n.flag}</strong>${n.name}`;
+  btn.addEventListener("click", () => startGame(i));
+  grid.appendChild(btn);
 });
 
 el("btn-new").addEventListener("click", () => {
-  game = new Game();
-  scorePosted = false;
-  el("overlay").hidden = true;
-  afterAction();
+  el("start-screen").hidden = false;
+  radial.hidden = true;
 });
 
 el("btn-save").addEventListener("click", () => {
+  if (!game) return;
   const ok = saveLocal(game.serialize());
   game.log(ok ? "Spielstand gespeichert." : "Speichern fehlgeschlagen.");
   updateUI();
@@ -248,9 +374,11 @@ el("btn-save").addEventListener("click", () => {
 
 el("btn-load").addEventListener("click", () => {
   const data = loadLocal();
+  if (!game) game = new Game(Date.now(), 2);
   if (game.load(data)) {
     scorePosted = false;
     el("overlay").hidden = true;
+    el("start-screen").hidden = true;
     afterAction();
   } else {
     game.log("Kein gültiger Spielstand gefunden.");
@@ -258,17 +386,20 @@ el("btn-load").addEventListener("click", () => {
   }
 });
 
-el("overlay-btn").addEventListener("click", () => el("btn-new").click());
+el("overlay-btn").addEventListener("click", () => {
+  el("start-screen").hidden = false;
+  el("overlay").hidden = true;
+});
 
 setInterval(() => {
-  if (game.over) return;
+  if (!game || game.over) return;
   game.tick();
   if (game.tickCount % 2 === 0 || game.over) afterAction();
 }, TICK_MS);
 
+buildRadial();
 el("backend-status").textContent = backendConfigured()
   ? "Backend: Supabase aktiv"
   : "Backend: lokal (Supabase leer)";
 refreshScores();
-updateUI();
 draw();
