@@ -1,17 +1,20 @@
 # WarFront.pages
 
-Ein einfaches **2D-Territorial-Strategiespiel** für den Browser: Karte erobern, Gold verdienen, Städte, Fabriken und Häfen bauen. Reines statisches Frontend (HTML/CSS/ES-Module, Canvas) – läuft auf GitHub Pages ohne Build-Step. Supabase ist **optional** und nur für die Online-Highscores zuständig.
+Ein **OpenFront.io-inspiriertes** 2D-Territorial-Strategiespiel für den Browser: echte Weltkarte, Grenzen ausbreiten, Gold verdienen und **Städte, Fabriken und Häfen** bauen. Reines statisches Frontend (HTML/CSS/ES-Module, Canvas) für GitHub Pages – Supabase ist optional und nur für Online-Highscores zuständig.
 
-> Nicht zu verwechseln mit `WarFronts.IO` (einem 2D-Shooter). Dieses Projekt ist die "sich ausbreiten und ausbauen"-Variante.
+> Abstammung: `Territorial.io → WarFront.io (MIT) → OpenFront.io (AGPL) → TERRON`. Dieses Projekt ist kein Fork, sondern ein eigenständiger Nachbau der Mechaniken auf Basis der [OpenFront-Community-Wiki](https://openfront.wiki/Buildings/) und der MIT-lizenzierten WarFront-Weltkarte. Siehe [ATTRIBUTION.md](ATTRIBUTION.md).
 
 ## Features
 
-- Prozedural erzeugte 2D-Welt (Land/Wasser, 6 Fraktionen: du + 5 Bots)
-- Nachbarfelder angreifen; Truppen kosten Gold/Einheiten
-- Gebäude: **Stadt** (Gold + Truppenlimit), **Fabrik** (Truppenproduktion), **Hafen** (nur an Küsten, Gold)
-- Bots erobern und bauen selbstständig
-- Rangliste, Spielende (Sieg/Niederlage), Speichern/Laden via `localStorage`
-- Optional: Highscores in Supabase (REST, kein npm-Paket nötig)
+- **Echte 96×48-Weltkarte** mit Gebirge/Hügeln/Ebene/Grasland, abgeleitet aus `WarFrontIO/client/resources/maps/World.png`
+- 6 Fraktionen (du + 5 Bots), kleine Startgebiete, Rest neutral
+- **Stadt**: +250.000 Truppenlimit pro Stufe; ausbaubar
+- **Hafen**: nur an Küsten; verschickt Handelsschiffe zu anderen Spielern. Beide Seiten verdienen Gold, mehr bei großer Entfernung
+- **Fabrik**: verbindet nahe Städte/Häfen/Fabriken mit Eisenbahnen und verschickt Züge, die Gold auszahlen
+- **Preisleitern** wie OpenFront: 125k → 250k → 500k → 1M (Hafen und Fabrik teilen sich eine Leiter)
+- Bauzeit, Mindestabstand zwischen Gebäuden, Truppenwachstum, Eroberung inkl. Gebäudeübernahme
+- Tastenkürzel `1`/`2`/`3`, Rechtsklick = Angriff, Rangliste, Sieg/Niederlage
+- Speichern/Laden via `localStorage`, optionale Highscores via Supabase
 
 ## Lokal starten
 
@@ -34,41 +37,45 @@ node tests/smoke.mjs
 
 ## GitHub Pages
 
-1. Neues Repo auf GitHub anlegen, z. B. `warfront-pages`.
-2. Diesen Ordner dorthin pushen:
-   ```bash
-   git init
-   git add .
-   git commit -m "WarFront.pages MVP"
-   git branch -M main
-   git remote add origin git@github.com:<USER>/warfront-pages.git
-   git push -u origin main
-   ```
-3. In den Repo-Einstellungen bei **Pages → Source → GitHub Actions** das Workflow aus `.github/workflows/deploy-pages.yml` aktivieren (bei Push auf `main` wird automatisch deployed).
+1. Repo anlegen und diesen Ordner dorthin pushen (Branch `main`).
+2. In den Repo-Einstellungen **Pages → Source → GitHub Actions** wählen.
+3. `.github/workflows/deploy-pages.yml` deployed bei jedem Push auf `main`.
 
-Es gibt keinen Build; das Workflow lädt das gesamte Verzeichnis als Pages-Artefakt hoch. `.nojekyll` verhindert, dass GitHub statische Dateien herausfiltert.
+Es gibt keinen Build-Step; das Workflow lädt das Verzeichnis als Pages-Artefakt hoch. `.nojekyll` verhindert das Herausfiltern statischer Dateien.
+
+Live: **https://hjorven.github.io/warfront-pages/**
 
 ## Supabase (optional)
 
-1. Supabase-Projekt anlegen.
-2. `supabase/schema.sql` im SQL-Editor ausführen (Tabelle `scores` + RLS-Policies).
-3. In `config.js` Project URL und **anon/public key** eintragen:
+1. Supabase-Projekt anlegen und `supabase/schema.sql` im SQL-Editor ausführen.
+2. In `config.js` Project URL und **anon/public key** eintragen:
    ```js
    window.WARFRONT_CONFIG = {
      supabaseUrl: "https://xxxx.supabase.co",
      supabaseAnonKey: "eyJhbGciOi...",
    };
    ```
-4. `config.js` committen und pushen.
+3. Committen und pushen – Pages deployed automatisch neu.
 
-Der anon key ist absichtlich öffentlich – die Tabelle hat Row Level Security mit Lese- und Insert-Rechten für alle. Für einen öffentlich zugänglichen Highscoreserver sind das akzeptable Demo-Defaults; bei Missbrauch später Rate-Limiting/Auth ergänzen. Ohne Konfiguration läuft alles lokal und die Highscoreliste zeigt "Keine Einträge".
+Der anon key ist öffentlich; die Tabelle hat Row Level Security mit Lese- und Insert-Rechten. Ohne Konfiguration läuft alles lokal und die Highscoreliste bleibt leer.
 
 ## Bedienung
 
-- **Angriff** (Standard): auf ein Landfeld direkt neben deinem Gebiet klicken. Das stärkste angrenzende eigene Feld greift an.
-- **Stadt / Fabrik / Hafen**: Werkzeug wählen, dann eigenes Feld anklicken. Hafen braucht mindestens ein Wasserfeld als Nachbarn.
-- Alle ~0,65 s läuft eine Runde: Einkommen, Truppenwachstum, Bots ziehen.
-- **Speichern/Laden** in `localStorage` (pro Browser).
+| Aktion | Eingabe |
+| --- | --- |
+| Angreifen | Angriffswerkzeug + Linksklick auf angrenzendes Feld, oder Rechtsklick |
+| Stadt / Fabrik / Hafen | Werkzeug wählen (oder `1`/`2`/`3`) und eigenes Feld anklicken |
+| Ausbauen | Gleiches Gebäude erneut auf dem Feld platzieren |
+| Speichern / Laden | Buttons oben rechts |
+
+## Skalierung gegenüber OpenFront
+
+Damit es auf GitHub Pages ohne Server läuft, sind einige Werte angepasst:
+
+- Karte 96×48 statt über 1000×1000; Gebäudeabstand 8 statt 15, Bahnreichweite 12 statt 100
+- Ticks laufen alle 100 ms; Gold 100/Tick Spieler, 50/Tick Bots
+- Keine Allianzen, Embargos, Atomwaffen, SAMs oder Uglier-Modelle; Handel und Züge sind vereinfacht, aber nach den Wiki-Formeln implementiert
+- Kein echtes Multiplayer: Die 5 Gegner sind Bots; Supabase speichert nur Highscores
 
 ## Dateien
 
@@ -76,17 +83,11 @@ Der anon key ist absichtlich öffentlich – die Tabelle hat Row Level Security 
 | --- | --- |
 | `index.html`, `styles.css` | UI |
 | `config.js` | Supabase-Zugangsdaten (öffentlicher anon key) |
-| `src/map.js` | Kartengenerierung, RNG, Farben |
-| `src/game.js` | Spielregeln, Bots, Save/Load |
+| `src/world-map.js` | Weltkarten-Terrainraster (aus WarFront.io, MIT) |
+| `src/map.js` | Kartenaufbau, Starts, Terrainkosten |
+| `src/game.js` | Regeln, Preise, Handel, Züge, Bots, Save/Load |
 | `src/storage.js` | LocalStorage + Supabase REST |
 | `src/main.js` | Canvas-Rendering und Events |
-| `tests/smoke.mjs` | einfacher Logiktest |
 | `supabase/schema.sql` | Highscore-Tabelle |
+| `ATTRIBUTION.md` | Quellen und Lizenzen |
 | `.github/workflows/deploy-pages.yml` | Pages-Deployment |
-
-## Bekannte Grenzen / Ideen für später
-
-- Kein echter Multiplayer in Echtzeit (nur lokale Bots). Supabase-Scores sind asynchron.
-- Keine Schiffe/Züge als animierte Einheiten – Häfen/Fabriken wirken rein ökonomisch.
-- Keine mobile Optimierung der Bedienung (Canvas solltest du auf Desktop spielen).
-- Mögliche nächste Schritte: Realtime-Multiplayer über Supabase Presence/Broadcast, Landkarten-Import, animierte Handelsrouten.

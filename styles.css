@@ -58,7 +58,7 @@ button.active { background: #1d4d7a; border-color: var(--accent); }
 
 main {
   display: grid;
-  grid-template-columns: 230px minmax(320px, 1fr) 220px;
+  grid-template-columns: 250px minmax(320px, 1fr) 210px;
   gap: 12px;
   padding: 12px;
   align-items: start;
@@ -74,11 +74,24 @@ main {
 .panel h2:not(:first-child) { margin-top: 20px; }
 
 .tools { display: grid; gap: 7px; }
-.tools button { display: grid; gap: 2px; text-align: left; }
-.tools small, .hint, .rules { color: var(--muted); font-size: 12px; }
+.tools button { display: grid; gap: 2px; text-align: left; position: relative; }
+.tools small { color: var(--warn); font-size: 12px; }
+.hint, .rules { color: var(--muted); font-size: 12px; }
 .hint { margin: 12px 0 0; }
 .rules { padding-left: 16px; margin: 0; }
-.rules li { margin-bottom: 4px; }
+.rules li { margin-bottom: 5px; }
+.rules b { color: var(--text); }
+kbd {
+  position: absolute;
+  right: 8px;
+  top: 7px;
+  font: 11px monospace;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+.credit { color: #647e99; font-size: 10px; margin: 14px 0 0; }
 
 .stage { position: relative; line-height: 0; }
 canvas {

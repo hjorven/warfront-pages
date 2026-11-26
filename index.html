@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="WarFront.pages – einfaches 2D-Territorial-Strategiespiel im Browser" />
+  <meta name="description" content="WarFront.pages – OpenFront-inspiriertes 2D-Territorial-Strategiespiel im Browser" />
   <title>WarFront.pages</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -23,23 +23,26 @@
     <aside class="panel">
       <h2>Befehle</h2>
       <div class="tools" id="tools">
-        <button data-mode="attack" class="active">Angriff <small>Gegner angrenzend anklicken</small></button>
-        <button data-mode="city">Stadt <small>150 Gold · +Gold &amp; Truppenlimit</small></button>
-        <button data-mode="factory">Fabrik <small>220 Gold · +Truppen</small></button>
-        <button data-mode="port">Hafen <small>180 Gold · Küste nötig</small></button>
+        <button data-mode="attack" class="active">Angriff <small>Rechtsklick oder Werkzeug wählen</small></button>
+        <button data-mode="city">Stadt <small id="price-city"></small> <kbd>1</kbd></button>
+        <button data-mode="factory">Fabrik <small id="price-factory"></small> <kbd>2</kbd></button>
+        <button data-mode="port">Hafen <small id="price-port"></small> <kbd>3</kbd></button>
       </div>
-      <p class="hint" id="hint">Klicke mit dem Angriffswerkzeug auf ein angrenzendes Feld. Mit den anderen Werkzeugen baust du auf eigenem Land.</p>
-      <h2>Regeln</h2>
+      <p class="hint" id="hint">Gegner angrenzend anklicken. Gebäude auf eigenem Land platzieren (Hafen nur an der Küste).</p>
+
+      <h2>Wirtschaft</h2>
       <ul class="rules">
-        <li>Jedes Landfeld bringt Gold und Truppen.</li>
-        <li>Städte, Fabriken und Häfen boosten die Wirtschaft.</li>
-        <li>Häfen brauchen ein Wasserfeld als Nachbarn.</li>
-        <li>Wer alle Landfelder kontrolliert, gewinnt.</li>
+        <li><b>Stadt:</b> +250.000 Truppenlimit pro Stufe.</li>
+        <li><b>Hafen:</b> Handelsschiffe zu anderen Spielern – Gold für beide, mehr bei großer Entfernung.</li>
+        <li><b>Fabrik:</b> Züge zu Städten/Häfen, Gold bei Ankunft.</li>
+        <li>Gebäude brauchen Abstand und brauchen Zeit zum Bauen.</li>
+        <li>Gleiches Gebäude erneut platzieren = Ausbau.</li>
       </ul>
+      <p class="credit">Karte: WarFront.io (MIT) · Mechaniken: OpenFront-Wiki (CC BY-SA 4.0)</p>
     </aside>
 
     <section class="stage">
-      <canvas id="map" width="960" height="608" aria-label="Spielkarte"></canvas>
+      <canvas id="map" width="960" height="480" aria-label="Weltkarte"></canvas>
       <div class="overlay" id="overlay" hidden>
         <div class="card">
           <h2 id="overlay-title"></h2>

@@ -1,5 +1,7 @@
-export const MAP_W = 60;
-export const MAP_H = 38;
+import { MAP_W, MAP_H, WORLD_TERRAIN } from "./world-map.js";
+
+export { MAP_W, MAP_H } from "./world-map.js";
+
 export const OWNERS = 6;
 
 export const OWNER_COLORS = [
@@ -12,6 +14,24 @@ export const OWNER_COLORS = [
   "#ff8ac2", // 6
 ];
 
+export const TERRAIN = [
+  { name: "Wasser", land: false, cost: 0, color: "#0e2a44" },
+  { name: "Gebirge", land: true, cost: 80, color: "#7d817f" },
+  { name: "Hügel", land: true, cost: 70, color: "#79834f" },
+  { name: "Ebene", land: true, cost: 60, color: "#6b8b47" },
+  { name: "Grasland", land: true, cost: 50, color: "#82ad57" },
+];
+
+// Ungefähre Startpositionen auf der 96x48-Weltkarte (Amerika, Südamerika, Europa, Afrika, Asien, Ozeanien).
+const SPAWN_HINTS = [
+  [20, 14],
+  [30, 32],
+  [49, 11],
+  [51, 25],
+  [72, 16],
+  [81, 32],
+];
+
 export function mulberry32(a) {
   return function () {
     a |= 0;
@@ -19,30 +39,6 @@ export function mulberry32(a) {
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const smooth = (t) => t * t * (3 - 2 * t);
-const lerp = (a, b, t) => a + (b - a) * t;
-
-function makeNoise(rand) {
-  const gw = 9;
-  const gh = 6;
-  const grid = Array.from({ length: gh + 1 }, () =>
-    Array.from({ length: gw + 1 }, () => rand())
-  );
-  return (x, y) => {
-    const fx = (x / MAP_W) * gw;
-    const fy = (y / MAP_H) * gh;
-    const x0 = Math.floor(fx);
-    const y0 = Math.floor(fy);
-    const tx = smooth(fx - x0);
-    const ty = smooth(fy - y0);
-    const a = grid[y0][x0];
-    const b = grid[y0][x0 + 1];
-    const c = grid[y0 + 1][x0];
-    const d = grid[y0 + 1][x0 + 1];
-    return lerp(lerp(a, b, tx), lerp(c, d, tx), ty);
   };
 }
 
@@ -55,28 +51,47 @@ function dist(a, b) {
 }
 
 export function generateMap(rand) {
-  const noise = makeNoise(rand);
+  const rows = WORLD_TERRAIN.trim().split(/\r?\n/);
   const tiles = [];
 
   for (let y = 0; y < MAP_H; y++) {
     for (let x = 0; x < MAP_W; x++) {
-      const land = noise(x, y) + (rand() - 0.5) * 0.08 > 0.45;
+      const terrain = Number(rows[y][x]);
+      const land = terrain > 0;
       tiles.push({
+        terrain,
         land,
         owner: 0,
-        troops: land ? 3 + Math.floor(rand() * 5) : 0,
+        troops: land ? 1200 + TERRAIN[terrain].cost * 12 : 0,
         building: 0,
+        level: 0,
+        readyAt: 0,
       });
     }
   }
 
-  const landIdx = tiles.map((t, i) => (t.land ? i : -1)).filter((i) => i >= 0);
-  const capitals = [landIdx[Math.floor(rand() * landIdx.length)]];
+  const capitals = [];
+  for (const [hx, hy] of SPAWN_HINTS) {
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < tiles.length; i++) {
+      if (!tiles[i].land || capitals.includes(i)) continue;
+      const x = i % MAP_W;
+      const y = Math.floor(i / MAP_W);
+      const d = (x - hx) ** 2 + (y - hy) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best >= 0) capitals.push(best);
+  }
+
   while (capitals.length < OWNERS) {
     let best = -1;
     let bestD = -1;
-    for (const i of landIdx) {
-      if (capitals.includes(i)) continue;
+    for (let i = 0; i < tiles.length; i++) {
+      if (!tiles[i].land || capitals.includes(i)) continue;
       const d = Math.min(...capitals.map((c) => dist(i, c)));
       if (d > bestD) {
         bestD = d;
@@ -87,24 +102,28 @@ export function generateMap(rand) {
     capitals.push(best);
   }
 
-  for (const i of landIdx) {
-    if (capitals.includes(i)) continue;
-    let best = 0;
+  // Kleine Startgebiete, der Rest der Welt bleibt neutral wie in OpenFront.
+  for (let i = 0; i < tiles.length; i++) {
+    if (!tiles[i].land || capitals.includes(i)) continue;
+    let owner = 0;
     let bestD = Infinity;
     for (let k = 0; k < capitals.length; k++) {
-      const d = dist(i, capitals[k]) + (rand() - 0.5) * 3;
+      const d = dist(i, capitals[k]) + (rand() - 0.5) * 1.2;
       if (d < bestD) {
         bestD = d;
-        best = k;
+        owner = k + 1;
       }
     }
-    tiles[i].owner = best + 1;
-    tiles[i].troops = 4 + Math.floor(rand() * 6);
+    if (bestD <= 2.1 + rand() * 1.3) tiles[i].owner = owner;
   }
 
   capitals.forEach((i, k) => {
-    tiles[i].owner = k + 1;
-    tiles[i].troops = 26;
+    const t = tiles[i];
+    t.owner = k + 1;
+    t.troops = 8000;
+    t.building = 0; // Startgebiet ohne Gebäude – erste Stadt kostet 125k
+    t.level = 0;
+    t.readyAt = 0;
   });
 
   return { w: MAP_W, h: MAP_H, tiles, capitals };
