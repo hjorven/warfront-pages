@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="WarFront.pages – OpenFront-inspiriertes 2D-Territorial-Strategiespiel im Browser" />
+  <meta name="description" content="WarFront.pages – OpenFront-inspired 2D territorial strategy game in the browser" />
   <title>WarFront.pages</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -12,31 +12,32 @@
     <div class="brand">WarFront<span>.pages</span></div>
     <div class="stats" id="stats"></div>
     <div class="top-actions">
-      <input id="player-name" maxlength="20" value="Commander" aria-label="Spielername" />
-      <button id="btn-new">Neues Spiel</button>
-      <button id="btn-save">Speichern</button>
-      <button id="btn-load">Laden</button>
+      <input id="player-name" maxlength="20" value="Commander" aria-label="Player name" data-i18n-aria="top.playerName" />
+      <button id="btn-new" data-i18n="top.new">New game</button>
+      <button id="btn-save" data-i18n="top.save">Save</button>
+      <button id="btn-load" data-i18n="top.load">Load</button>
+      <button id="btn-lang" lang="de" title="Sprache wechseln / Switch language">Deutsch</button>
     </div>
   </header>
 
   <main>
     <aside class="panel">
-      <h2>Schnellwahl</h2>
+      <h2 data-i18n="panel.quick">Quick select</h2>
       <div class="tools" id="tools">
-        <button data-mode="attack" class="active">Angriff <small>Linksklick</small></button>
-        <button data-mode="city">Stadt <small id="price-city"></small> <kbd>1</kbd></button>
-        <button data-mode="factory">Fabrik <small id="price-factory"></small> <kbd>2</kbd></button>
-        <button data-mode="port">Hafen <small id="price-port"></small> <kbd>3</kbd></button>
-        <button data-mode="defense">Posten <small id="price-defense"></small> <kbd>4</kbd></button>
+        <button data-mode="attack" class="active"><span data-i18n="tool.attack">Attack</span> <small data-i18n="tool.leftClick">Left click</small></button>
+        <button data-mode="city"><span data-i18n="tool.city">City</span> <small id="price-city"></small> <kbd>1</kbd></button>
+        <button data-mode="factory"><span data-i18n="tool.factory">Factory</span> <small id="price-factory"></small> <kbd>2</kbd></button>
+        <button data-mode="port"><span data-i18n="tool.port">Port</span> <small id="price-port"></small> <kbd>3</kbd></button>
+        <button data-mode="defense"><span data-i18n="tool.defense">Post</span> <small id="price-defense"></small> <kbd>4</kbd></button>
         <button data-mode="silo">Silo <small id="price-silo"></small> <kbd>5</kbd></button>
         <button data-mode="sam">SAM <small id="price-sam"></small> <kbd>6</kbd></button>
-        <button data-mode="atom">Atombombe <small id="price-atom"></small> <kbd>7</kbd></button>
-        <button data-mode="hydrogen">H-Bombe <small id="price-hydrogen"></small> <kbd>8</kbd></button>
-        <button data-mode="warship">Kriegsschiff <small id="price-warship"></small> <kbd>9</kbd></button>
+        <button data-mode="atom"><span data-i18n="tool.atom">Atom bomb</span> <small id="price-atom"></small> <kbd>7</kbd></button>
+        <button data-mode="hydrogen"><span data-i18n="tool.hydrogen">H-bomb</span> <small id="price-hydrogen"></small> <kbd>8</kbd></button>
+        <button data-mode="warship"><span data-i18n="tool.warship">Warship</span> <small id="price-warship"></small> <kbd>9</kbd></button>
       </div>
-      <p class="hint" id="hint">Linksklick greift angrenzendes Land an. Rechtsklick öffnet das Baumenü.</p>
+      <p class="hint" id="hint">Left click attacks adjacent land. Right click opens the build menu.</p>
 
-      <h2>Diplomatie</h2>
+      <h2 data-i18n="panel.diplomacy">Diplomacy</h2>
       <div id="diplomacy" class="diplomacy"></div>
     </aside>
 
@@ -44,28 +45,28 @@
       <div class="start-banner" id="start-screen">
         <div class="start-copy">
           <strong>WarFront.pages</strong>
-          <span>Klicke auf die Karte, um deinen Startpunkt zu wählen.</span>
+          <span data-i18n="start.pick">Click the map to choose your starting point.</span>
         </div>
         <div class="nation-grid" id="nation-grid"></div>
       </div>
-      <canvas id="map" width="960" height="480" aria-label="Weltkarte"></canvas>
+      <canvas id="map" width="960" height="480" aria-label="World map" data-i18n-aria="map.aria"></canvas>
       <div class="radial" id="radial" hidden></div>
       <div class="overlay" id="overlay" hidden>
         <div class="card">
           <h2 id="overlay-title"></h2>
           <p id="overlay-text"></p>
-          <button id="overlay-btn">Nochmal spielen</button>
+          <button id="overlay-btn" data-i18n="overlay.again">Play again</button>
         </div>
       </div>
     </section>
 
     <aside class="panel">
-      <h2>Rangliste</h2>
+      <h2 data-i18n="panel.leaderboard">Leaderboard</h2>
       <ol id="leaderboard"></ol>
-      <h2>Online-Highscores</h2>
+      <h2 data-i18n="panel.highscores">Online high scores</h2>
       <ol id="highscores"></ol>
-      <p class="backend" id="backend-status">Backend: wird geprüft …</p>
-      <p class="credit">Karte: WarFront.io (MIT) · Mechaniken: OpenFront-Wiki (CC BY-SA 4.0)</p>
+      <p class="backend" id="backend-status">Backend: checking …</p>
+      <p class="credit" data-i18n="panel.credit">Map: WarFront.io (MIT) · Mechanics: OpenFront wiki (CC BY-SA 4.0)</p>
     </aside>
   </main>
 

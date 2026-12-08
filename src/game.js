@@ -1,4 +1,5 @@
 import { generateMap, mulberry32, MAP_W, MAP_H, OWNERS, TERRAIN, NATIONS } from "./map.js";
+import { t as tr, fmtNum, nationName } from "./i18n.js";
 
 export const TICK_MS = 100;
 export const BUILD = {
@@ -74,6 +75,7 @@ export class Game {
     this.tickCount = 0;
     this.over = null;
     this.logs = [];
+    this.logEntries = [];
     this.ships = [];
     this.trains = [];
     this.warships = [];
@@ -83,13 +85,13 @@ export class Game {
     this.embargoes = Array(OWNERS + 1).fill(false); // aus Sicht von Spieler 1
     this.traitorUntil = Array(OWNERS + 1).fill(0);
     this.betrayals = Array(OWNERS + 1).fill(0);
-    this.log(`Spawn: ${this.nations[1]?.flag} ${this.nations[1]?.name}. Grenzen ausbreiten!`);
+    this.log("log.spawn", { nation: "@1" });
     return this;
   }
 
   nationLabel(owner) {
     const n = this.nations?.[owner];
-    return n ? `${n.flag} ${n.name}` : "Neutral";
+    return n ? `${n.flag} ${nationName(n)}` : tr("neutral");
   }
 
   isAlly(a, b) {
@@ -126,9 +128,27 @@ export class Game {
     return Math.abs((a % this.w) - (b % this.w)) + Math.abs(Math.floor(a / this.w) - Math.floor(b / this.w));
   }
 
-  log(msg) {
-    this.logs.unshift(msg);
-    this.logs = this.logs.slice(0, 6);
+  // Logeintraege: Schluessel + Parameter (@n = Nation n, #key = uebersetzter Text, Zahl = formatiert).
+  // logs enthaelt die Texte in der aktuellen Sprache; logText() uebersetzt nach einem Sprachwechsel neu.
+  log(key, params = {}) {
+    const entry = { key, params };
+    this.logEntries = [entry, ...(this.logEntries || [])].slice(0, 6);
+    this.logs = this.logEntries.map((e) => this.logText(e));
+  }
+
+  logText(entry) {
+    const params = {};
+    for (const [name, value] of Object.entries(entry.params || {})) {
+      if (typeof value === "string" && value.startsWith("@")) params[name] = this.nationLabel(Number(value.slice(1)));
+      else if (typeof value === "string" && value.startsWith("#")) params[name] = tr(value.slice(1));
+      else if (typeof value === "number") params[name] = fmtNum(value);
+      else params[name] = value;
+    }
+    return tr(entry.key, params);
+  }
+
+  relocalizeLogs() {
+    this.logs = (this.logEntries || []).map((e) => this.logText(e));
   }
 
   isReady(t) {
@@ -225,12 +245,12 @@ export class Game {
       if (o === owner || !this.isAlly(owner, o)) continue;
       if (owner === 1 || o === 1) this.alliances[owner === 1 ? o : owner] = 0;
     }
-    this.log(`${this.nationLabel(owner)} ist Verräter (30 s, -50 % Verteidigung, -20 % Angriffstempo).`);
+    this.log("log.traitor", { nation: `@${owner}` });
   }
 
   breakAlliance(breaker, other) {
     if (!this.isAlly(breaker, other)) {
-      if (breaker === 1) this.log("Es besteht kein Bündnis, das gebrochen werden kann.");
+      if (breaker === 1) this.log("log.noAllianceToBreak");
       return;
     }
     this.alliances[breaker === 1 ? other : breaker] = 0;
@@ -238,7 +258,7 @@ export class Game {
     if (!this.isTraitor(other)) this.setTraitor(breaker);
     this.embargoes[breaker === 1 ? other : breaker] = true;
     this.betrayals[breaker]++;
-    if (breaker === 1 || other === 1) this.log(`${this.nationLabel(breaker)} hat das Bündnis mit ${this.nationLabel(other)} gebrochen.`);
+    if (breaker === 1 || other === 1) this.log("log.allianceBroken", { a: `@${breaker}`, b: `@${other}` });
   }
 
   diplomacy(action, owner, amount) {
@@ -246,7 +266,7 @@ export class Game {
     switch (action) {
       case "ally": {
         if (this.isAlly(1, owner)) {
-          this.log("Ihr seid bereits verbündet.");
+          this.log("log.alreadyAllied");
           return;
         }
         const { c } = this.counts();
@@ -256,9 +276,9 @@ export class Game {
         if (this.rand() < chance) {
           this.alliances[owner] = this.tickCount + ALLIANCE_DURATION;
           this.embargoes[owner] = false;
-          this.log(`Bündnis mit ${this.nationLabel(owner)} für 5 Minuten geschlossen.`);
+          this.log("log.allianceFormed", { nation: `@${owner}` });
         } else {
-          this.log(`${this.nationLabel(owner)} lehnt das Bündnis ab.`);
+          this.log("log.allianceRejected", { nation: `@${owner}` });
         }
         return;
       }
@@ -267,36 +287,36 @@ export class Game {
         return;
       case "embargo":
         this.embargoes[owner] = true;
-        this.log(`Embargo gegen ${this.nationLabel(owner)} verhängt.`);
+        this.log("log.embargo", { nation: `@${owner}` });
         return;
       case "trade":
         this.embargoes[owner] = false;
-        this.log(`Handel mit ${this.nationLabel(owner)} wieder erlaubt.`);
+        this.log("log.tradeAllowed", { nation: `@${owner}` });
         return;
       case "gold": {
         const value = amount ?? DIPLO_GOLD;
         if (this.gold[1] < value) {
-          this.log("Zu wenig Gold, um es zu senden.");
+          this.log("log.notEnoughGoldSend");
           return;
         }
         if (!this.isAlly(1, owner)) {
-          this.log("Gold kann nur an Verbündete gesendet werden.");
+          this.log("log.goldAlliesOnly");
           return;
         }
         this.gold[1] -= value;
         this.gold[owner] += value;
-        this.log(`${Math.floor(value).toLocaleString("de-DE")} Gold an ${this.nationLabel(owner)} gesendet.`);
+        this.log("log.goldSent", { n: Math.floor(value), nation: `@${owner}` });
         return;
       }
       case "troops": {
         const value = amount ?? DIPLO_TROOPS;
         if (!this.isAlly(1, owner) || this.troops(1) < value + 10000) {
-          this.log("Truppen können nur an Verbündete gesendet werden.");
+          this.log("log.troopsAlliesOnly");
           return;
         }
         this.takeTroops(1, value);
         this.giveTroops(owner, value);
-        this.log(`${Math.floor(value).toLocaleString("de-DE")} Truppen an ${this.nationLabel(owner)} gesendet.`);
+        this.log("log.troopsSent", { n: Math.floor(value), nation: `@${owner}` });
         return;
       }
       default:
@@ -341,21 +361,21 @@ export class Game {
     if (mode === "warship") {
       const t = this.tiles[i];
       if (!t || t.land) {
-        this.log("Kriegsschiffe werden auf Wasser neben einem eigenen Hafen gestartet.");
+        this.log("log.warshipWater");
         return;
       }
       if (!this.neighbors(i).some((n) => this.tiles[n].owner === 1 && this.isReady(this.tiles[n]) && this.tiles[n].building === BUILD.port)) {
-        this.log("Dafür wird ein fertiger Hafen benötigt.");
+        this.log("log.needPort");
         return;
       }
       const cost = Math.min(250000 * (this.warshipCount(1) + 1), PRICE_CAP);
       if (this.gold[1] < cost) {
-        this.log(`Zu wenig Gold (${Math.floor(this.gold[1]).toLocaleString("de-DE")}/${cost.toLocaleString("de-DE")}).`);
+        this.log("log.notEnoughGold", { have: Math.floor(this.gold[1]), need: cost });
         return;
       }
       this.gold[1] -= cost;
       this.addWarship(i, 1);
-      this.log("Kriegsschiff gestartet.");
+      this.log("log.warshipLaunched");
       return;
     }
 
@@ -367,30 +387,30 @@ export class Game {
     const type = { city: BUILD.city, factory: BUILD.factory, port: BUILD.port, defense: BUILD.defense, silo: BUILD.silo, sam: BUILD.sam }[mode];
     const t = this.tiles[i];
     if (!type || !t || !t.land || t.owner !== 1) {
-      this.log("Bauen nur auf eigenem Land.");
+      this.log("log.ownLandOnly");
       return;
     }
     const upgrade = t.building === type;
     if (t.building !== BUILD.none && !upgrade) {
-      this.log("Auf diesem Feld steht ein anderes Gebäude.");
+      this.log("log.otherBuilding");
       return;
     }
     if (upgrade && !this.isReady(t)) {
-      this.log("Gebäude wird noch gebaut.");
+      this.log("log.underConstruction");
       return;
     }
     if (!upgrade && this.hasNearbyStructure(i, 1)) {
-      this.log(`Zu nah an einem anderen Gebäude (${MIN_STRUCT_DISTANCE} Felder Abstand nötig).`);
+      this.log("log.tooClose", { n: MIN_STRUCT_DISTANCE });
       return;
     }
     if (type === BUILD.port && !this.neighbors(i).some((n) => !this.tiles[n].land)) {
-      this.log("Ein Hafen braucht einen Wasser-Nachbarn.");
+      this.log("log.portNeedsWater");
       return;
     }
 
     const cost = this.priceFor(1, type);
     if (this.gold[1] < cost) {
-      this.log(`Zu wenig Gold (${Math.floor(this.gold[1]).toLocaleString("de-DE")}/${cost.toLocaleString("de-DE")}).`);
+      this.log("log.notEnoughGold", { have: Math.floor(this.gold[1]), need: cost });
       return;
     }
 
@@ -400,7 +420,7 @@ export class Game {
     t.readyAt = this.tickCount + BUILD_TIME[type];
     t.cooldown = 0;
     if (type === BUILD.silo) t.ammo = t.level;
-    this.log(`${BUILD_NAMES[type]}${upgrade ? ` auf Stufe ${t.level} ausgebaut` : " in Bau"}.`);
+    this.log(upgrade ? "log.upgraded" : "log.building", { building: `#build.${type}`, level: t.level });
   }
 
   defenseMultiplier(target) {
@@ -437,7 +457,7 @@ export class Game {
     t.owner = owner;
     t.troops = move;
     t.readyAt = Math.max(t.readyAt, this.tickCount + 10);
-    if (owner === 1) this.log(`Eingenommen: ${target % this.w},${Math.floor(target / this.w)}`);
+    if (owner === 1) this.log("log.captured", { x: target % this.w, y: Math.floor(target / this.w) });
     return true;
   }
 
@@ -446,22 +466,22 @@ export class Game {
     const t = this.tiles[i];
     if (!t?.land) return;
     if (t.owner === 1) {
-      this.log("Das ist bereits dein Gebiet.");
+      this.log("log.ownTerritory");
       return;
     }
     if (this.isAlly(1, t.owner)) {
-      this.log("Verbündete greift man nicht an – erst das Bündnis brechen.");
+      this.log("log.noAttackAlly");
       return;
     }
     const sources = this.neighbors(i).filter((n) => this.tiles[n].owner === 1);
     if (!sources.length) {
-      this.log("Nur direkt angrenzendes Land angreifbar.");
+      this.log("log.adjacentOnly");
       return;
     }
     sources.sort((a, b) => this.tiles[b].troops - this.tiles[a].troops);
     const defense = (t.troops + TERRAIN[t.terrain].cost * 8) * this.defenseMultiplier(i);
     if (!this.conquer(i, sources[0], 1)) {
-      this.log(`Angriff gescheitert – ${Math.floor(this.tiles[sources[0]].troops).toLocaleString("de-DE")}/${Math.floor(defense).toLocaleString("de-DE")} Truppen.`);
+      this.log("log.attackFailed", { have: Math.floor(this.tiles[sources[0]].troops), need: Math.floor(defense) });
     }
   }
 
@@ -489,11 +509,11 @@ export class Game {
       if (t.owner === 1 && this.isReady(t) && t.building === BUILD.silo && t.ammo > 0 && t.cooldown <= this.tickCount) silos.push(i);
     }
     if (!silos.length) {
-      this.log("Kein Raketensilo mit Munition bereit.");
+      this.log("log.noSilo");
       return;
     }
     if (this.gold[1] < price) {
-      this.log(`Zu wenig Gold (${Math.floor(this.gold[1]).toLocaleString("de-DE")}/${price.toLocaleString("de-DE")}).`);
+      this.log("log.notEnoughGold", { have: Math.floor(this.gold[1]), need: price });
       return;
     }
     silos.sort((a, b) => this.manhattan(a, target) - this.manhattan(b, target));
@@ -503,7 +523,7 @@ export class Game {
     silo.ammo--;
     silo.cooldown = this.tickCount + NUKE_COOLDOWN;
     this.nukes.push({ owner: 1, from, to: target, kind, progress: 0, steps: Math.max(20, this.manhattan(from, target)) });
-    this.log(`${kind === "atom" ? "Atombombe" : "Wasserstoffbombe"} gestartet!`);
+    this.log(kind === "atom" ? "log.nukeAtom" : "log.nukeHydrogen");
   }
 
   interceptNuke(nuke) {
@@ -525,7 +545,7 @@ export class Game {
     candidates.sort((a, b) => b.t.level - a.t.level || a.d - b.d);
     const { i } = candidates[0];
     this.tiles[i].cooldown = this.tickCount + SAM_COOLDOWN;
-    if (this.tiles[i].owner === 1 || nuke.owner === 1) this.log("SAM hat eine Rakete abgeschossen.");
+    if (this.tiles[i].owner === 1 || nuke.owner === 1) this.log("log.samIntercept");
     return true;
   }
 
@@ -560,7 +580,7 @@ export class Game {
       if (o === nuke.owner || !this.isAlly(nuke.owner, o) || destroyed[o] < BETRAY_TILES) continue;
       if (nuke.owner === 1 || o === 1) this.breakAlliance(nuke.owner, o);
     }
-    if (nuke.owner === 1) this.log("Einschlag bestätigt.");
+    if (nuke.owner === 1) this.log("log.impact");
   }
 
   // --- Eisenbahn und Handel --------------------------------------------------
@@ -640,7 +660,7 @@ export class Game {
     if (destinationOwner && destinationOwner !== ship.owner) {
       this.gold[destinationOwner] = (this.gold[destinationOwner] || 0) + reward;
     }
-    if (ship.owner === 1) this.log(`Handelsschiff: +${Math.floor(reward).toLocaleString("de-DE")} Gold`);
+    if (ship.owner === 1) this.log("log.tradeShip", { n: Math.floor(reward) });
   }
 
   // --- Kriegsschiffe ---------------------------------------------------------
@@ -730,8 +750,8 @@ export class Game {
         (e) => e !== w && e.owner !== w.owner && !this.isAlly(e.owner, w.owner) && this.manhattan(e.tile, w.tile) <= WARSHIP_RANGE
       );
       if (killer) killer.level = Math.min(3, killer.level + 1);
-      if (w.owner === 1) this.log("Eines deiner Kriegsschiffe wurde versenkt.");
-      else if (killer?.owner === 1) this.log("Feindliches Kriegsschiff versenkt – Veterancy gestiegen.");
+      if (w.owner === 1) this.log("log.warshipSunk");
+      else if (killer?.owner === 1) this.log("log.enemyWarshipSunk");
       this.warships.splice(this.warships.indexOf(w), 1);
     }
   }
@@ -753,7 +773,7 @@ export class Game {
         captor.captureProgress = 0;
         captor.level = Math.min(3, captor.level + 1);
       }
-      if (captor.owner === 1 || ship.owner === 1) this.log(`Handelsschiff gekapert: +${Math.floor(reward).toLocaleString("de-DE")} Gold`);
+      if (captor.owner === 1 || ship.owner === 1) this.log("log.tradeShipCaptured", { n: Math.floor(reward) });
       this.ships.splice(this.ships.indexOf(ship), 1);
     }
   }
@@ -813,7 +833,7 @@ export class Game {
 
     for (const t of this.tiles) {
       if (t.land && t.readyAt > 0 && t.readyAt === this.tickCount && t.owner === 1) {
-        this.log(`${BUILD_NAMES[t.building]} fertiggestellt.`);
+        this.log("log.finished", { building: `#build.${t.building}` });
       }
     }
 
@@ -887,7 +907,7 @@ export class Game {
     if (!this.isAlly(1, owner) && this.alliances[owner] <= this.tickCount && this.rand() < 0.004 && c[owner] <= c[1] * 1.6) {
       this.alliances[owner] = this.tickCount + ALLIANCE_DURATION;
       this.embargoes[owner] = false;
-      this.log(`${this.nationLabel(owner)} bietet ein Bündnis an.`);
+      this.log("log.offersAlliance", { nation: `@${owner}` });
     } else if (this.isAlly(1, owner) && this.rand() < 0.003 && c[owner] > c[1] * 2) {
       this.breakAlliance(owner, 1);
     }
@@ -1002,7 +1022,9 @@ export class Game {
     this.traitorUntil = data.traitorUntil || Array(OWNERS + 1).fill(0);
     this.betrayals = data.betrayals || Array(OWNERS + 1).fill(0);
     this.over = null;
-    this.logs = ["Spielstand geladen."];
+    this.logs = [];
+    this.logEntries = [];
+    this.log("log.loaded");
     this.ships = [];
     this.trains = [];
     return true;

@@ -1,6 +1,7 @@
 import { Game, BUILD, TICK_MS } from "./game.js";
 import { OWNER_COLORS, TERRAIN, MAP_W, MAP_H, OWNERS, NATIONS } from "./map.js";
 import { saveLocal, loadLocal, getScores, postScore, backendConfigured } from "./storage.js";
+import { t, tn, getLang, setLang, fmtNum, nationName, applyStatic } from "./i18n.js";
 
 const canvas = document.getElementById("map");
 const ctx = canvas.getContext("2d");
@@ -8,27 +9,28 @@ const CELL = canvas.width / MAP_W;
 const el = (id) => document.getElementById(id);
 const radial = el("radial");
 
+// Beschriftungen sind i18n-Schluessel und werden beim Anzeigen uebersetzt.
 const MODES = [
-  { mode: "attack", label: "Angriff" },
-  { mode: "city", label: "Stadt" },
-  { mode: "factory", label: "Fabrik" },
-  { mode: "port", label: "Hafen" },
-  { mode: "defense", label: "Posten" },
-  { mode: "silo", label: "Silo" },
-  { mode: "sam", label: "SAM" },
-  { mode: "atom", label: "Atom" },
-  { mode: "hydrogen", label: "H-Bombe" },
-  { mode: "warship", label: "Kriegsschiff" },
+  { mode: "attack", label: "tool.attack" },
+  { mode: "city", label: "tool.city" },
+  { mode: "factory", label: "tool.factory" },
+  { mode: "port", label: "tool.port" },
+  { mode: "defense", label: "tool.defense" },
+  { mode: "silo", label: "tool.silo" },
+  { mode: "sam", label: "tool.sam" },
+  { mode: "atom", label: "tool.atomShort" },
+  { mode: "hydrogen", label: "tool.hydrogen" },
+  { mode: "warship", label: "tool.warship" },
 ];
 const MODE_LABELS = Object.fromEntries(MODES.map((m) => [m.mode, m.label]));
 const DIPLO = [
-  { action: "ally", label: "Bündnis" },
-  { action: "break", label: "Verrat" },
-  { action: "embargo", label: "Embargo" },
-  { action: "trade", label: "Handel" },
-  { action: "gold", label: "+50k Gold" },
-  { action: "troops", label: "+5k Truppen" },
-  { action: "attack", label: "Angriff" },
+  { action: "ally", label: "dip.ally" },
+  { action: "break", label: "dip.betray" },
+  { action: "embargo", label: "dip.embargo" },
+  { action: "trade", label: "dip.trade" },
+  { action: "gold", label: "dip.gold" },
+  { action: "troops", label: "dip.troops" },
+  { action: "attack", label: "tool.attack" },
 ];
 const KEY_MODES = {
   "0": "attack", "1": "city", "2": "factory", "3": "port", "4": "defense",
@@ -44,7 +46,7 @@ let hover = -1;
 let scorePosted = false;
 let radialCell = -1;
 
-const fmt = (n) => Math.floor(n).toLocaleString("de-DE");
+const fmt = (n) => fmtNum(n);
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (ch) => ({
@@ -89,14 +91,14 @@ function renderDiplomacy() {
   for (let o = 2; o <= OWNERS; o++) {
     const ally = game.isAlly(1, o);
     const bits = [];
-    if (ally) bits.push(`Bündnis ${Math.ceil(game.allianceRemaining(o) / 10)} s`);
-    if (game.embargoes[o]) bits.push("Embargo");
-    if (game.isTraitor(o)) bits.push("Verräter");
-    if (!bits.length) bits.push("neutral");
+    if (ally) bits.push(t("dip.allyFor", { s: Math.ceil(game.allianceRemaining(o) / 10) }));
+    if (game.embargoes[o]) bits.push(t("dip.embargo"));
+    if (game.isTraitor(o)) bits.push(t("dip.traitor"));
+    if (!bits.length) bits.push(t("dip.neutral"));
     const btn = (action, label) => `<button data-dip="${action}" data-owner="${o}">${label}</button>`;
     rows.push(
       `<div class="dip-row"><span>${escapeHtml(game.nationLabel(o))}<small>${bits.join(" · ")}</small></span>` +
-      `<span class="dip-actions">${btn("ally", "Bündnis")}${btn("break", "Brechen")}${btn("gold", "+50k")}${btn("troops", "+5k")}</span></div>`
+      `<span class="dip-actions">${btn("ally", t("dip.ally"))}${btn("break", t("dip.break"))}${btn("gold", "+50k")}${btn("troops", "+5k")}</span></div>`
     );
   }
   el("diplomacy").innerHTML = rows.join("");
@@ -111,31 +113,31 @@ function updateUI() {
   const nation = game.nations[1];
 
   el("stats").innerHTML = [
-    `${nation?.flag || ""} <b>${nation?.name || "Spieler"}</b>`,
-    `Gold: <b>${fmt(game.gold[1])}</b>`,
-    `Truppen: <b>${fmt(troops)}</b> / ${fmt(cap)}`,
-    `Felder: <b>${c[1]}</b>`,
-    `Städte: <b>${s.city}</b>`,
-    `Kriegsschiffe: <b>${game.warshipCount(1)}</b>`,
-    game.isTraitor(1) ? "⚠ <b>Verräter</b>" : "",
-    `Tick: <b>${game.tickCount}</b>`,
+    `${nation?.flag || ""} <b>${escapeHtml(nation ? nationName(nation) : t("stats.player"))}</b>`,
+    `${t("stats.gold")}: <b>${fmt(game.gold[1])}</b>`,
+    `${t("stats.troops")}: <b>${fmt(troops)}</b> / ${fmt(cap)}`,
+    `${t("stats.tiles")}: <b>${c[1]}</b>`,
+    `${t("stats.cities")}: <b>${s.city}</b>`,
+    `${t("stats.warships")}: <b>${game.warshipCount(1)}</b>`,
+    game.isTraitor(1) ? `⚠ <b>${t("stats.traitor")}</b>` : "",
+    `${t("stats.tick")}: <b>${game.tickCount}</b>`,
   ].filter(Boolean).map((x) => `<span>${x}</span>`).join("");
 
-  el("price-city").textContent = `${fmt(game.priceFor(1, BUILD.city))} Gold`;
-  el("price-factory").textContent = `${fmt(game.priceFor(1, BUILD.factory))} Gold`;
-  el("price-port").textContent = `${fmt(game.priceFor(1, BUILD.port))} Gold`;
-  el("price-defense").textContent = `${fmt(game.priceFor(1, BUILD.defense))} Gold`;
-  el("price-silo").textContent = `${fmt(game.priceFor(1, BUILD.silo))} Gold`;
-  el("price-sam").textContent = `${fmt(game.priceFor(1, BUILD.sam))} Gold`;
-  el("price-atom").textContent = "750.000 Gold + Silo";
-  el("price-hydrogen").textContent = "5.000.000 Gold + Silo";
-  el("price-warship").textContent = `${fmt(Math.min(250000 * (game.warshipCount(1) + 1), 1000000))} Gold`;
+  el("price-city").textContent = t("price.gold", { n: fmt(game.priceFor(1, BUILD.city)) });
+  el("price-factory").textContent = t("price.gold", { n: fmt(game.priceFor(1, BUILD.factory)) });
+  el("price-port").textContent = t("price.gold", { n: fmt(game.priceFor(1, BUILD.port)) });
+  el("price-defense").textContent = t("price.gold", { n: fmt(game.priceFor(1, BUILD.defense)) });
+  el("price-silo").textContent = t("price.gold", { n: fmt(game.priceFor(1, BUILD.silo)) });
+  el("price-sam").textContent = t("price.gold", { n: fmt(game.priceFor(1, BUILD.sam)) });
+  el("price-atom").textContent = t("price.silo", { n: fmt(750000) });
+  el("price-hydrogen").textContent = t("price.silo", { n: fmt(5000000) });
+  el("price-warship").textContent = t("price.gold", { n: fmt(Math.min(250000 * (game.warshipCount(1) + 1), 1000000)) });
 
   const rows = [];
   for (let o = 1; o <= OWNERS; o++) rows.push({ o, n: c[o] });
   rows.sort((a, b) => b.n - a.n);
   el("leaderboard").innerHTML = rows
-    .map((r) => `<li>${game.nationLabel(r.o)}: ${r.n} Felder</li>`)
+    .map((r) => `<li>${escapeHtml(tn("board.tiles", r.n, { name: game.nationLabel(r.o) }))}</li>`)
     .join("");
 
   renderDiplomacy();
@@ -143,9 +145,10 @@ function updateUI() {
 }
 
 function renderScores(scores) {
+  lastScores = scores;
   el("highscores").innerHTML = scores.length
     ? scores.map((s) => `<li>${escapeHtml(s.name)}: ${fmt(s.score)}</li>`).join("")
-    : "<li>Keine Einträge</li>";
+    : `<li>${escapeHtml(t("scores.empty"))}</li>`;
 }
 
 async function refreshScores() {
@@ -289,7 +292,7 @@ function drawNationLabels(view) {
     const p = point(capital);
     const n = view.nations[o];
     if (!n) continue;
-    const text = `${n.flag} ${n.name}${view.isTraitor(o) ? " ⚠" : ""}`;
+    const text = `${n.flag} ${nationName(n)}${view.isTraitor(o) ? " ⚠" : ""}`;
     ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(0,0,0,.75)";
     ctx.strokeText(text, p.x, p.y - 8);
@@ -336,9 +339,9 @@ function drawSpawnMarkers(view) {
     ctx.font = "bold 9px system-ui, sans-serif";
     ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(0,0,0,.8)";
-    ctx.strokeText(n.name, p.x, p.y - 14);
+    ctx.strokeText(nationName(n), p.x, p.y - 14);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(n.name, p.x, p.y - 14);
+    ctx.fillText(nationName(n), p.x, p.y - 14);
   });
   ctx.textAlign = "start";
 }
@@ -435,8 +438,8 @@ function afterAction() {
   const name = (el("player-name").value || "Commander").trim().slice(0, 20);
   postScore({ name, tiles: c[1], gold: Math.floor(game.gold[1]), score: game.score() }).then(refreshScores);
 
-  el("overlay-title").textContent = game.over === "win" ? "Sieg!" : "Niederlage";
-  el("overlay-text").textContent = `Du hast ${c[1]} Felder und ${fmt(game.score())} Punkte erreicht.`;
+  el("overlay-title").textContent = game.over === "win" ? t("overlay.win") : t("overlay.lose");
+  el("overlay-text").textContent = t("overlay.text", { tiles: fmt(c[1]), score: fmt(game.score()) });
   el("overlay").hidden = false;
 }
 
@@ -452,8 +455,8 @@ function setMode(next) {
   mode = next;
   for (const b of el("tools").querySelectorAll("button")) b.classList.toggle("active", b.dataset.mode === next);
   el("hint").textContent = next === "attack"
-    ? "Linksklick greift angrenzendes Land an; Rechtsklick öffnet Bau- oder Diplomatiemenü."
-    : `${MODE_LABELS[next]}: Ziel anklicken. Rechtsklick öffnet das Baumenü.`;
+    ? t("hint.attack")
+    : t("hint.mode", { mode: t(MODE_LABELS[next]) });
 }
 
 function buildRadial(cell) {
@@ -462,10 +465,10 @@ function buildRadial(cell) {
   const items = foreign
     ? DIPLO.map((d) => ({ ...d, kind: "diplo" }))
     : MODES.map((m) => ({ ...m, kind: "mode" }));
-  radial.innerHTML = `<div class="radial-center">${foreign ? escapeHtml(game.nationLabel(owner).split(" ")[0]) : "Bau"}</div>`;
+  radial.innerHTML = `<div class="radial-center">${foreign ? escapeHtml(game.nationLabel(owner).split(" ")[0]) : escapeHtml(t("radial.build"))}</div>`;
   items.forEach((item, i) => {
     const btn = document.createElement("button");
-    btn.textContent = item.label;
+    btn.textContent = t(item.label);
     if (item.kind === "diplo") {
       btn.dataset.diplo = item.action;
       btn.dataset.owner = String(owner);
@@ -543,11 +546,48 @@ el("diplomacy").addEventListener("click", (ev) => {
 });
 
 const grid = el("nation-grid");
-NATIONS.forEach((n, i) => {
-  const btn = document.createElement("button");
-  btn.innerHTML = `<strong>${n.flag}</strong>${n.name}`;
-  btn.addEventListener("click", () => startGame(i));
-  grid.appendChild(btn);
+function renderNationGrid() {
+  grid.innerHTML = "";
+  NATIONS.forEach((n, i) => {
+    const btn = document.createElement("button");
+    btn.innerHTML = `<strong>${n.flag}</strong>${escapeHtml(nationName(n))}`;
+    btn.addEventListener("click", () => startGame(i));
+    grid.appendChild(btn);
+  });
+}
+renderNationGrid();
+
+function renderBackendStatus() {
+  el("backend-status").textContent = backendConfigured() ? t("backend.on") : t("backend.off");
+}
+
+let lastScores = [];
+
+// Sprachumschalter oben rechts: Button zeigt die jeweils andere Sprache.
+function applyLanguage() {
+  applyStatic(document);
+  el("btn-lang").textContent = getLang() === "de" ? "English" : "Deutsch";
+  el("btn-lang").lang = getLang() === "de" ? "en" : "de";
+  renderNationGrid();
+  renderBackendStatus();
+  renderScores(lastScores);
+  if (game) {
+    game.relocalizeLogs();
+    setMode(mode);
+    updateUI();
+    if (game.over) {
+      const { c } = game.counts();
+      el("overlay-title").textContent = game.over === "win" ? t("overlay.win") : t("overlay.lose");
+      el("overlay-text").textContent = t("overlay.text", { tiles: fmt(c[1]), score: fmt(game.score()) });
+    }
+  } else {
+    el("hint").textContent = t("hint.default");
+  }
+}
+
+el("btn-lang").addEventListener("click", () => {
+  setLang(getLang() === "de" ? "en" : "de");
+  applyLanguage();
 });
 
 el("btn-new").addEventListener("click", showStart);
@@ -555,7 +595,7 @@ el("btn-new").addEventListener("click", showStart);
 el("btn-save").addEventListener("click", () => {
   if (!game) return;
   const ok = saveLocal(game.serialize());
-  game.log(ok ? "Spielstand gespeichert." : "Speichern fehlgeschlagen.");
+  game.log(ok ? "log.saved" : "log.saveFailed");
   updateUI();
 });
 
@@ -569,7 +609,7 @@ el("btn-load").addEventListener("click", () => {
     el("start-screen").hidden = true;
     afterAction();
   } else {
-    game.log("Kein gültiger Spielstand gefunden.");
+    game.log("log.noSave");
     updateUI();
   }
 });
@@ -583,8 +623,6 @@ setInterval(() => {
 }, TICK_MS);
 
 showStart();
-el("backend-status").textContent = backendConfigured()
-  ? "Backend: Supabase aktiv"
-  : "Backend: lokal (Supabase leer)";
+applyLanguage();
 refreshScores();
 draw();

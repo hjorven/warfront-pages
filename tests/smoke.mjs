@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { Game, BUILD } from "../src/game.js";
 import { MAP_W, MAP_H, NATIONS } from "../src/map.js";
+import { nationName } from "../src/i18n.js";
 
 const ownedTiles = (g, owner = 1) =>
   g.tiles.map((t, i) => (t.land && t.owner === owner ? i : -1)).filter((i) => i >= 0);
+
+// Logeintraege werden ueber ihren i18n-Schluessel geprueft (sprachunabhaengig).
+const hasLog = (g, key) => g.logEntries.some((e) => e.key === key);
 
 const coastal = (g, owner = 1) =>
   ownedTiles(g, owner).find((i) => g.waterNeighbors(i).length > 0);
@@ -40,7 +44,7 @@ const nationGame = new Game(99, 4);
 assert.equal(nationGame.nations[1].name, NATIONS[4].name);
 assert.equal(nationGame.ownerOfCapital[4], 1);
 assert.equal(nationGame.tiles[nationGame.capitals[4]].owner, 1);
-assert.ok(nationGame.nationLabel(1).includes(NATIONS[4].name));
+assert.ok(nationGame.nationLabel(1).includes(nationName(NATIONS[4])));
 
 // Vorschau und Spiel mit gleichem Seed müssen dieselben Startpunkte zeigen.
 const previewSeed = 4242;
@@ -156,7 +160,7 @@ nukeGame.tiles[silo].ammo = 1;
 nukeGame.launchNuke(target, "atom");
 assert.equal(nukeGame.nukes.length, 1, "Silo bleibt in Cooldown");
 while (nukeGame.nukes.length) nukeGame.tick();
-assert.ok(nukeGame.logs.includes("Einschlag bestätigt."));
+assert.ok(hasLog(nukeGame, "log.impact"));
 assert.equal(nukeGame.tiles[target].troops, 0);
 
 const cooldownUntil = nukeGame.tiles[silo].cooldown;
@@ -192,7 +196,7 @@ prio.nukes = ["atom", "hydrogen"].map((kind) => ({
   owner: 1, from: prioFrom, to: prioTarget, kind, progress: 10, steps: 10,
 }));
 prio.tick();
-assert.ok(prio.logs.includes("SAM hat eine Rakete abgeschossen."));
+assert.ok(hasLog(prio, "log.samIntercept"));
 assert.equal(prio.nukes.length, 0);
 assert.equal(prio.tiles[prioRing].owner, 2, "SAM fängt zuerst die H-Bombe ab, die Atom trifft das Gebiet nicht");
 
@@ -214,7 +218,7 @@ samGame.tiles[samSpot].readyAt = 0;
 samGame.gold[1] = 10000000;
 samGame.launchNuke(samTarget, "atom");
 while (samGame.nukes.length) samGame.tick();
-assert.ok(samGame.logs.includes("SAM hat eine Rakete abgeschossen."));
+assert.ok(hasLog(samGame, "log.samIntercept"));
 
 const noDef = new Game(6, 2);
 const neutral = farNeutral(noDef);
@@ -234,7 +238,7 @@ if (neutralDefender >= 0) {
 noDef.gold[1] = 10000000;
 noDef.launchNuke(neutral, "atom");
 while (noDef.nukes.length) noDef.tick();
-assert.ok(!noDef.logs.includes("SAM hat eine Rakete abgeschossen."), "SAM schützt kein neutrales Gebiet");
+assert.ok(!hasLog(noDef, "log.samIntercept"), "SAM schützt kein neutrales Gebiet");
 
 // --- Allianz, Verrat, Embargo, Hilfsgüter ------------------------------------
 const dip = new Game(11, 2);
@@ -254,7 +258,7 @@ dip.tiles[dipSource].owner = 1;
 dip.tiles[dipSource].troops = 30000;
 dip.attack(dipBotTile);
 assert.equal(dip.tiles[dipBotTile].owner, 2, "Angriff auf Verbündeten blockiert");
-assert.ok(dip.logs.some((m) => m.includes("Verbündete")));
+assert.ok(hasLog(dip, "log.noAttackAlly"));
 
 dip.gold[1] = 1000000;
 const botGold = dip.gold[2];
