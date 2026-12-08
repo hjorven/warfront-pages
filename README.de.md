@@ -1,3 +1,5 @@
+[English](README.md) | Deutsch
+
 # WarFront.pages
 
 Ein **OpenFront.io-naher Nachbau** als statische GitHub-Pages-App: echte Weltkarte, Nationenwahl, Grenzen ausbreiten, Gold verdienen, **Städte, Fabriken, Häfen, Verteidigungsposten, Raketensilos, SAMs und Kriegsschiffe** einsetzen – inklusive **Allianzen, Embargos und Verrat**. Kein Build-Step, kein Server; Supabase ist optional und nur für Online-Highscores zuständig.
@@ -98,6 +100,7 @@ Damit es auf GitHub Pages ohne Server läuft, sind einige Werte angepasst:
 | `src/world-map.js` | Weltkarten-Terrainraster (aus WarFront.io, MIT) |
 | `src/map.js` | Kartenaufbau, Nationen, Starts, Terrainkosten |
 | `src/game.js` | Regeln, Preise, Diplomatie, Handel, Züge, Waffen, Bots, Save/Load |
+| `src/i18n.js` | Englische/deutsche Texte und Sprachumschaltung |
 | `src/storage.js` | LocalStorage + Supabase REST |
 | `src/main.js` | Canvas-Rendering, Labels und Events |
 | `supabase/schema.sql` | Highscore-Tabelle |
